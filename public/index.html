@@ -116,7 +116,8 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
       <select id="theme" title="Genre / theme: detected automatically, you can change it (saved per song)"></select>
       <select id="ratio" title="Video shape"><option>16:9</option><option>9:16</option><option>1:1</option></select>
       <select id="qual" title="Video quality for the preview and the export"><option value="720p60">720p · 60 fps (PC, recommended)</option><option value="1080p30">1080p · 30 fps</option><option value="720p30">720p · 30 fps</option><option value="480p30">480p · 30 fps (phone, light)</option></select>
-      <label><input type="checkbox" id="info"> Disc &amp; info</label>
+      <label><input type="checkbox" id="disc"> Disc</label>
+      <label><input type="checkbox" id="info"> Info</label>
       <label title="Show video in the background (off = cover or theme background)"><input type="checkbox" id="vbg"> Video bg</label>
       <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Second line under the lyrics (only one at a time)"><option value="off">2nd line: off</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><button id="lyb">Lyrics…</button>
       <button id="edit">Edit</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button>
@@ -129,7 +130,9 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <div id="st"></div>
     <details id="look"><summary>Look (bars, font, watermark)</summary>
       <div class="row">
+        <label>Style <select id="l_st"><option value="classic">Classic</option><option value="pill">Rounded glow</option><option value="mirror">Mirrored</option><option value="wave">Smooth wave</option><option value="blocks">LED blocks</option><option value="peaks">Floating peaks</option><option value="dots">Glowing dots</option></select></label>
         <label>Bars <input id="l_n" type="range" min="24" max="96" step="2"></label>
+        <label>Width <input id="l_bw" type="range" min="30" max="100"></label>
         <label>Sensitivity <input id="l_s" type="range" min="50" max="200"></label>
         <label>Glow <input id="l_g" type="range" min="0" max="100"></label>
         <label>Font <select id="l_f"><option value="">System</option><option>Poppins</option><option>Montserrat</option><option>Inter</option><option>Space Grotesk</option><option value="MyFont">My font file…</option></select></label>
@@ -546,6 +549,7 @@ $('#ratio').onchange = () => { S.ratio = $('#ratio').value; keep(); setRatio(); 
 $('#qual').onchange = () => { S.qual = $('#qual').value; keep(); setRatio(); };
 $('#blur').oninput = () => { const t = lib[cur]; if (t) { t.blur = +$('#blur').value; buildBg(); } };      // live preview while dragging
 $('#blur').onchange = () => { if (lib[cur]) saveMeta(); };                                                  // saved when you let go
+$('#disc').onchange = () => { S.disc = $('#disc').checked; keep(); };
 $('#info').onchange = () => { S.info = $('#info').checked; keep(); };
 $('#vbg').onchange = () => {
   S.vidBg = $('#vbg').checked; keep();
@@ -798,15 +802,15 @@ async function useFont(name) {   // Google fonts load when first chosen; "MyFont
     l.onload = () => document.fonts.load(`800 20px "${name}"`).catch(() => {}); document.head.append(l);
   } catch {}
 }
-function layout(w, h) {          // where everything sits. Wide: disc left, bars right. Tall / square: disc on top, bars under it. Then: lyrics strip, thin line, profile pic + title/artist
-  const u = Math.min(w, h) / 100, wide = w / h > 1.3, tall = h > w * 1.3, lx = .03 * w;
+function layout(w, h) {          // where everything sits. Wide: disc left, bars right (or full-width bars when disc is hidden). Tall / square: disc on top, bars under it. Then: lyrics strip, thin line, profile pic + title/artist
+  const u = Math.min(w, h) / 100, wide = w / h > 1.3, tall = h > w * 1.3, lx = .03 * w, showDisc = S.disc !== false;
   const isz = wide || tall ? Math.min(.11 * h, .12 * w) : Math.min(.1 * h, .12 * w);
   const L = { u, w, h, wide, isz, lx, ly: wide ? .82 * h : tall ? .865 * h : .85 * h, tx: lx + isz + (wide ? .02 : .03) * w };
   L.iy = L.ly + (wide ? .015 : tall ? .018 : .012) * h;
-  if (wide) Object.assign(L, { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by: .60 * h, bh: .32 * h });
+  if (wide) Object.assign(L, showDisc ? { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by: .60 * h, bh: .32 * h } : { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .06 * w, bw: .88 * w, by: .60 * h, bh: .36 * h });
   else { const R = Math.min(.26 * w, .17 * h), dy = .07 * h + R, by = (tall ? .70 : .66) * h; Object.assign(L, { R, dx: w / 2, dy, bx: .06 * w, bw: .88 * w, by, bh: Math.min(.26 * h, by - (dy + R * 1.2) - .02 * h) }); }
   L.sy0 = L.by + L.bh * .3 + L.u * 1.6; L.sy1 = L.ly - L.u * 1.2;       // lyrics strip: room for one sentence (+ a small second line), right under the bars
-  L.lcx = wide ? L.bx + L.bw / 2 : w / 2; L.lmax = wide ? L.bw * .98 : w * .9;
+  L.lcx = wide && showDisc ? L.bx + L.bw / 2 : w / 2; L.lmax = wide && showDisc ? L.bw * .98 : w * .9;
   return L;
 }
 
@@ -816,19 +820,144 @@ function themeFor(t) {           // your own colors > the cover's colors > the g
   return pal && t?.coverColors !== false ? { ...g0, c: pal.c, bg: pal.bg } : g0;
 }
 
-function drawBars(g, L, th, light) {   // wide flat-top bars, bass on the left, bright caps, baseline, soft reflection
-  const n = S.bars || 64, v = bands(n);
+let PK = new Float32Array(128);
+function drawBars(g, L, th, light) {   // horizontal bar styles: classic, pill, mirror, wave, blocks, peaks, dots
+  const style = S.bstyle || 'classic', n = S.bars || 64, raw = bands(n);
+  const v = style === 'pill' || style === 'wave' || style === 'dots' ? raw.map((x, i) => (raw[i - 1] ?? x) * .15 + x * .7 + (raw[i + 1] ?? x) * .15) : raw;
   let mx = 0; for (const x of v) mx = Math.max(mx, x);
   agc = Math.max(.5, mx > agc ? mx : agc * .996);                  // auto-gain so loud and quiet songs both fill the bars
-  const sens = (S.sens ?? 70) / 100, slot = L.bw / n, w = slot * .82, x0 = L.bx + (slot - w) / 2;
-  const hs = v.map(x => Math.max(2, Math.min(1, Math.pow(x / agc, 1.4) * sens) * L.bh));
+  const sens = (S.sens ?? 70) / 100, glow = (S.glow ?? 60) / 100, bwRatio = (S.bwidth ?? 82) / 100;
+  const slot = L.bw / n, w = Math.max(2, slot * bwRatio), x0 = L.bx + (slot - w) / 2;
+  const norm = v.map(x => Math.min(1, Math.pow(x / agc, 1.4) * sens));
+  const baseH = Math.max(2, L.u * .25);
+  if (PK.length < n) PK = new Float32Array(n);
+  for (let i = 0; i < n; i++) PK[i] = Math.max(norm[i], PK[i] - .012);
+
+  if (style === 'pill') {
+    const minH = Math.max(3, w * .55), hs = norm.map(x => Math.max(minH, x * L.bh));
+    const gr = g.createLinearGradient(0, L.by - L.bh, 0, L.by);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(.18, th.c[0]); gr.addColorStop(1, th.c[1]);
+    g.fillStyle = gr; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.8;
+    g.beginPath();
+    hs.forEach((hh, i) => { const r = Math.min(w / 2, hh); g.roundRect(x0 + i * slot, L.by - hh, w, hh, [r, r, 0, 0]); });
+    g.fill();
+    g.shadowBlur = 0;
+    g.globalAlpha = .55; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = 1;
+    return;
+  }
+
+  if (style === 'mirror') {
+    const cy = L.by - L.bh * .42, mh = L.bh * .55, minH = Math.max(2, w * .35);
+    const hs = norm.map(x => Math.max(minH, x * mh));
+    const gr = g.createLinearGradient(0, cy - mh, 0, cy + mh);
+    gr.addColorStop(0, th.c[1]); gr.addColorStop(.5, th.c[0]); gr.addColorStop(1, th.c[1]);
+    g.fillStyle = gr; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.2;
+    g.beginPath();
+    hs.forEach((hh, i) => { const r = Math.min(w / 2, hh); g.roundRect(x0 + i * slot, cy - hh, w, hh * 2, r); });
+    g.fill();
+    g.shadowBlur = 0;
+    g.globalAlpha = .5; g.fillStyle = '#fff'; g.fillRect(L.bx, cy - baseH / 2, L.bw, baseH); g.globalAlpha = 1;
+    return;
+  }
+
+  if (style === 'wave') {
+    const pts = norm.map((x, i) => ({ x: L.bx + (i / (n - 1)) * L.bw, y: L.by - Math.max(2, x * L.bh) }));
+    const trace = () => {
+      g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const mx2 = (pts[i].x + pts[i + 1].x) / 2, my2 = (pts[i].y + pts[i + 1].y) / 2;
+        g.quadraticCurveTo(pts[i].x, pts[i].y, mx2, my2);
+      }
+      g.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    };
+    const fg = g.createLinearGradient(0, L.by - L.bh, 0, L.by);
+    fg.addColorStop(0, th.c[0] + '99'); fg.addColorStop(1, th.c[1] + '10');
+    trace(); g.lineTo(L.bx + L.bw, L.by); g.lineTo(L.bx, L.by); g.closePath();
+    g.fillStyle = fg; g.fill();
+    trace();
+    g.strokeStyle = th.c[0]; g.lineWidth = Math.max(2.5, L.u * .45); g.lineJoin = 'round'; g.lineCap = 'round';
+    g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.6;
+    g.stroke();
+    g.shadowBlur = 0;
+    g.globalAlpha = .65; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = 1;
+    return;
+  }
+
+  if (style === 'blocks') {
+    const segs = 14, gap = Math.max(2, L.bh * .022), sh = (L.bh - gap * (segs - 1)) / segs, rad = Math.min(3, w * .25, sh * .3);
+    const gr = g.createLinearGradient(0, L.by - L.bh, 0, L.by);
+    gr.addColorStop(0, th.c[0]); gr.addColorStop(1, th.c[1]);
+    g.fillStyle = gr; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 1.8;
+    g.beginPath();
+    norm.forEach((x, i) => {
+      const cnt = Math.max(1, Math.round(x * segs)), bx = x0 + i * slot;
+      for (let k = 0; k < cnt; k++) g.roundRect(bx, L.by - (k + 1) * sh - k * gap, w, sh, rad);
+    });
+    g.fill();
+    g.shadowBlur = 0;
+    g.fillStyle = '#ffffffcc';
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const pk = Math.min(segs - 1, Math.floor(PK[i] * segs));
+      if (PK[i] > .06) g.roundRect(x0 + i * slot, L.by - (pk + 1) * sh - pk * gap, w, sh * .75, rad);
+    }
+    g.fill();
+    g.globalAlpha = .5; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by + 2, L.bw, baseH); g.globalAlpha = 1;
+    return;
+  }
+
+  if (style === 'peaks') {
+    const hs = norm.map(x => Math.max(2, x * L.bh)), capH = Math.max(3, L.u * .5);
+    const gr = g.createLinearGradient(0, L.by - L.bh, 0, L.by);
+    gr.addColorStop(0, th.c[0]); gr.addColorStop(1, th.c[1] + '99');
+    g.fillStyle = gr; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 1.8;
+    g.beginPath();
+    hs.forEach((hh, i) => g.roundRect(x0 + i * slot, L.by - hh, w, hh, [2, 2, 0, 0]));
+    g.fill();
+    g.fillStyle = '#fff'; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.4;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const py = L.by - Math.max(hs[i], PK[i] * L.bh) - capH - 3;
+      g.roundRect(x0 + i * slot, py, w, capH, capH / 2);
+    }
+    g.fill();
+    g.shadowBlur = 0;
+    g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH);
+    return;
+  }
+
+  if (style === 'dots') {
+    const r = Math.max(2.5, Math.min(w * .5, L.u * 1.1)), lw = Math.max(1.5, r * .45);
+    const sg = g.createLinearGradient(0, L.by - L.bh, 0, L.by);
+    sg.addColorStop(0, th.c[0] + 'aa'); sg.addColorStop(1, th.c[1] + '18');
+    g.strokeStyle = sg; g.lineWidth = lw; g.lineCap = 'round';
+    g.beginPath();
+    norm.forEach((x, i) => {
+      const cx = L.bx + i * slot + slot / 2, cy = L.by - Math.max(r + 2, x * L.bh);
+      g.moveTo(cx, L.by); g.lineTo(cx, cy);
+    });
+    g.stroke();
+    g.fillStyle = '#fff'; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.8;
+    g.beginPath();
+    norm.forEach((x, i) => {
+      const cx = L.bx + i * slot + slot / 2, cy = L.by - Math.max(r + 2, x * L.bh);
+      g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, 7);
+    });
+    g.fill();
+    g.shadowBlur = 0;
+    g.globalAlpha = .55; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = 1;
+    return;
+  }
+
+  // classic: wide flat-top bars, bright caps, baseline, soft reflection
+  const hs = norm.map(x => Math.max(2, x * L.bh));
   const gr = g.createLinearGradient(0, L.by - L.bh, 0, L.by); gr.addColorStop(0, th.c[0]); gr.addColorStop(1, th.c[1]);
-  g.fillStyle = gr; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : (S.glow ?? 60) / 100 * L.u * 2.2;   // glow is skipped on phones (it is the costliest effect)
+  g.fillStyle = gr; g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.2;   // glow is skipped on phones (it is the costliest effect)
   g.beginPath(); hs.forEach((hh, i) => g.rect(x0 + i * slot, L.by - hh, w, hh)); g.fill();
   g.shadowBlur = 0;
   const cap = Math.max(2, L.u * .35);
   g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); hs.forEach((hh, i) => { if (hh > cap * 2) g.rect(x0 + i * slot, L.by - hh, w, cap); }); g.fill();
-  g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, Math.max(2, L.u * .25));          // baseline
+  g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH);          // baseline
   if (!light) {                                                                         // reflection
     const rg = g.createLinearGradient(0, L.by, 0, L.by + L.bh * .3); rg.addColorStop(0, th.c[1] + '66'); rg.addColorStop(1, th.c[1] + '00');
     g.fillStyle = rg; g.beginPath(); hs.forEach((hh, i) => g.rect(x0 + i * slot, L.by + 3, w, Math.min(hh * .3, L.bh * .3))); g.fill();
@@ -909,7 +1038,8 @@ function frame(now) {
   g.fillStyle = vg; g.fillRect(0, 0, w, h);
 
   drawBars(g, L, th, light);
-  if (S.info !== false) { drawDisc(g, L, th); if (t) drawInfo(g, L, th, t); }
+  if (S.disc !== false) drawDisc(g, L, th);
+  if (S.info !== false && t) drawInfo(g, L, th, t);
   drawLyrics(g, L, th, now, light);
   if (S.wm) { g.save(); g.globalAlpha = .45; g.fillStyle = '#fff'; g.textAlign = 'right'; g.textBaseline = 'top'; g.font = `600 ${3.4 * L.u}px ${FONT()}`; g.fillText(S.wm, w - 3 * L.u, 3 * L.u, w * .5); g.restore(); }
   if (!t) {
@@ -1210,7 +1340,9 @@ ly.onclose = async () => {
 };
 
 // ---------- Look settings ----------
-[['l_n', 'bars', 64], ['l_s', 'sens', 70], ['l_g', 'glow', 60]].forEach(([id, k, d]) => { $('#' + id).value = S[k] ?? d; $('#' + id).oninput = () => { S[k] = +$('#' + id).value; keep(); }; });
+$('#l_st').value = S.bstyle || 'classic';
+$('#l_st').onchange = () => { S.bstyle = $('#l_st').value; keep(); };
+[['l_n', 'bars', 64], ['l_bw', 'bwidth', 82], ['l_s', 'sens', 70], ['l_g', 'glow', 60]].forEach(([id, k, d]) => { $('#' + id).value = S[k] ?? d; $('#' + id).oninput = () => { S[k] = +$('#' + id).value; keep(); }; });
 $('#l_w').value = S.wm || ''; $('#l_w').oninput = () => { S.wm = $('#l_w').value; keep(); };
 $('#l_f').value = S.font || '';
 $('#l_f').onchange = () => { const v = $('#l_f').value; if (v === 'MyFont') return $('#l_ff').click(); S.font = v; keep(); useFont(v); };
@@ -1225,6 +1357,8 @@ $('#theme').innerHTML = $('#e_th').innerHTML = Object.entries(THEMES).map(([k, v
 $('#vol').value = S.vol ?? .8;
 $('#ratio').value = S.ratio || '16:9';
 $('#qual').value = qkey();
+if (S.disc === undefined) S.disc = S.info !== false;
+$('#disc').checked = S.disc !== false;
 $('#info').checked = S.info !== false;
 $('#vbg').checked = S.vidBg !== false;
 $('#lyr').checked = S.lyr !== false; $('#lmode').value = S.lmode || 'off'; $('#fade').checked = !!S.fade; $('#sort').value = S.sort || 'added';
