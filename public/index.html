@@ -996,32 +996,90 @@ function kana2r(s) {
   }
   return o;
 }
-let kuro = null, kuroP = null;
-const loadKuro = () => kuroP || (kuroP = new Promise((ok, no) => {
-  const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js';
-  sc.onload = () => kuromoji.builder({ dicPath: 'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/' }).build((e, t) => e ? no(e) : ok(kuro = t));
-  sc.onerror = () => no(new Error('could not load the dictionary')); document.head.append(sc);
-}).catch(e => { kuroP = null; throw e; }));
-function toRomaji(s, tok) {
-  if (tok && JP.test(s)) {
-    const part = tok.tokenize(s).map(w => {
-      if (w.pos === '助詞' && w.surface_form === 'は') return 'wa';
-      if (w.pos === '助詞' && w.surface_form === 'へ') return 'e';
-      if (w.pos === '助詞' && w.surface_form === 'を') return 'o';
-      return kana2r(w.reading && w.reading !== '*' ? w.reading : w.surface_form);
-    });
-    return part.join(' ').replace(/\s+([,.!?、。！？])/g, '$1').replace(/\s+/g, ' ').trim();
-  }
-  return kana2r(s);
+let kuroW = null, kuroP = null, kuroProg = null, kuroReqId = 0;
+const kuroPending = new Map();
+function resetKuro(err) {
+  if (kuroW) { try { kuroW.terminate(); } catch {} kuroW = null; }
+  kuroP = null; kuroProg = null;
+  for (const [, p] of kuroPending) p.no(err || new Error('dictionary worker stopped'));
+  kuroPending.clear();
 }
-async function fillSecondary(lines, mode, st) {   // fills romaji ('rom') or English translation ('tr') for lines that have none; returns how many were filled
+function loadKuro(onProgress) {
+  if (onProgress) kuroProg = onProgress;
+  if (kuroP) return kuroP;
+  kuroP = new Promise((ok, no) => {
+    let w;
+    try { w = new Worker('/romaji-worker.js'); } catch (e) { return no(e); }
+    kuroW = w;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      const err = new Error('dictionary loading timed out');
+      resetKuro(err); no(err);
+    }, 60000);
+    w.onmessage = ({ data }) => {
+      if (data.type === 'progress') {
+        if (data.phase === 'parse') kuroProg?.('Preparing Japanese dictionary…');
+        else kuroProg?.(`Loading Japanese dictionary… (${data.done}/${data.total})`);
+      } else if (data.type === 'ready') {
+        if (!settled) { settled = true; clearTimeout(timer); kuroProg = null; ok(w); }
+      } else if (data.type === 'result') {
+        const p = kuroPending.get(data.id);
+        if (p) { kuroPending.delete(data.id); p.ok(data.tokens); }
+      } else if (data.type === 'error') {
+        const err = new Error(data.error || 'dictionary error');
+        if (data.id != null) {
+          const p = kuroPending.get(data.id);
+          if (p) { kuroPending.delete(data.id); p.no(err); }
+        } else if (!settled) {
+          settled = true; clearTimeout(timer); resetKuro(err); no(err);
+        }
+      }
+    };
+    w.onerror = e => {
+      const err = new Error(e?.message || 'dictionary worker failed');
+      if (!settled) { settled = true; clearTimeout(timer); resetKuro(err); no(err); }
+      else resetKuro(err);
+    };
+    w.postMessage({ type: 'init' });
+  }).catch(e => { kuroP = null; throw e; });
+  return kuroP;
+}
+async function tokenizeLines(texts, onProgress) {
+  const w = await loadKuro(onProgress);
+  return new Promise((ok, no) => {
+    const id = ++kuroReqId;
+    kuroPending.set(id, { ok, no });
+    w.postMessage({ type: 'tokenize', id, texts });
+  });
+}
+function tokensToRomaji(toks) {
+  const part = toks.map(([pos, surf, read]) => {
+    if (pos === '助詞' && surf === 'は') return 'wa';
+    if (pos === '助詞' && surf === 'へ') return 'e';
+    if (pos === '助詞' && surf === 'を') return 'o';
+    return kana2r(read && read !== '*' ? read : surf);
+  });
+  return part.join(' ').replace(/\s+([,.!?、。！？])/g, '$1').replace(/\s+/g, ' ').trim();
+}
+async function fillSecondary(lines, mode, st) {   // fills romaji ('rom') or English translation ('tr') for lines that have none; returns { n, warn }
   if (mode === 'rom') {
-    const need = lines.filter(l => l.text && !l.rom && JP.test(l.text));
-    if (!need.length) return 0;
-    let tok = null;
-    if (need.some(l => KANJI.test(l.text))) { st?.('Loading the Japanese dictionary (about 17 MB, only once)…'); tok = await loadKuro().catch(() => null); if (!tok) st?.('Dictionary could not be loaded: kanji stay as they are. Kana is converted.'); }
-    need.forEach(l => l.rom = toRomaji(l.text, tok));
-    return need.length;
+    const need = lines.filter(l => l.text && (!l.rom || KANJI.test(l.rom)) && JP.test(l.text));
+    if (!need.length) return { n: 0 };
+    if (need.some(l => KANJI.test(l.text))) {
+      st?.('Loading the Japanese dictionary (about 17 MB, only once)…');
+      try {
+        const allToks = await tokenizeLines(need.map(l => l.text), st);
+        need.forEach((l, i) => l.rom = tokensToRomaji(allToks[i]));
+        return { n: need.length };
+      } catch (e) {
+        need.forEach(l => l.rom = kana2r(l.text));
+        return { n: need.length, warn: `Dictionary could not be loaded (${e.message || 'network error'}): kanji stay as they are. Kana is converted.` };
+      }
+    }
+    need.forEach(l => l.rom = kana2r(l.text));
+    return { n: need.length };
   }
   const kana = lines.some(l => /[぀-ヿ]/.test(l.text || ''));
   const lang = l => /[぀-ヿ]/.test(l.text) || (kana && KANJI.test(l.text)) ? 'ja' : /[가-힯]/.test(l.text) ? 'ko' : KANJI.test(l.text) ? 'zh-CN' : /[Ѐ-ӿ]/.test(l.text) ? 'ru' : 'autodetect';
@@ -1034,14 +1092,15 @@ async function fillSecondary(lines, mode, st) {   // fills romaji ('rom') or Eng
       st?.(`Translating… ${Math.min(i, need.length)}/${need.length}`);
     }
   }));
-  return done;
+  return { n: done };
 }
 $('#lmode').onchange = async () => {
   S.lmode = $('#lmode').value; keep();
-  const t = lib[cur]; if (!t?.lyr || S.lmode === 'off') return;
-  const n = await fillSecondary(t.lyr.lines, S.lmode, say).catch(e => { say('Failed: ' + e.message); return 0; });
-  if (n) { await saveMeta(); setLy(t); say(S.lmode === 'rom' ? `Romaji added to ${n} lines. You can fix it in Lyrics…` : `Translated ${n} lines. You can fix it in Lyrics…`); }
-  else if (S.lmode === 'tr' && t.lyr.lines.some(l => /[^\x00-\x7f]/.test(l.text) && !l.tr)) say('Translation service did not answer (free daily limit?). Try again later or type it in Lyrics…');
+  const t = lib[cur], mode = S.lmode; if (!t?.lyr || mode === 'off') return;
+  const { n, warn } = await fillSecondary(t.lyr.lines, mode, say).catch(e => { say('Failed: ' + e.message); return { n: 0 }; });
+  if (n) { await saveMeta(); if (lib[cur]?.id === t.id) setLy(t); say(warn || (mode === 'rom' ? `Romaji added to ${n} lines. You can fix it in Lyrics…` : `Translated ${n} lines. You can fix it in Lyrics…`)); }
+  else if (warn) say(warn);
+  else if (mode === 'tr' && t.lyr.lines.some(l => /[^\x00-\x7f]/.test(l.text) && !l.tr)) say('Translation service did not answer (free daily limit?). Try again later or type it in Lyrics…');
 };
 $('#lyr').onchange = () => { S.lyr = $('#lyr').checked; keep(); };
 
@@ -1098,9 +1157,11 @@ $('#ly_res').onclick = e => {
 $('#ly_imp').onclick = () => $('#ly_file').click();
 $('#ly_file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; W = parseLrc(await f.text()); lyView = 't'; $('#ly_view').value = 't'; lyShow(); lyMsg('Imported. Check it, then Save.'); };
 $('#ly_auto').onclick = async () => {
-  lyCommit(); const b = $('#ly_auto'); b.disabled = true;
-  const n = await fillSecondary(W, lyView, lyMsg).catch(e => { lyMsg('Failed: ' + e.message); return 0; });
-  b.disabled = false; lyShow(); if (n) lyMsg((lyView === 'rom' ? 'Romaji' : 'Translation') + ` filled for ${n} lines. Edit if needed, then Save.`);
+  lyCommit(); const b = $('#ly_auto'), view = lyView; b.disabled = true;
+  const { n, warn } = await fillSecondary(W, view, lyMsg).catch(e => { lyMsg('Failed: ' + e.message); return { n: 0 }; });
+  b.disabled = false; lyShow();
+  if (warn) lyMsg(warn);
+  else if (n) lyMsg((view === 'rom' ? 'Romaji' : 'Translation') + ` filled for ${n} lines. Edit if needed, then Save.`);
 };
 $('#ly_clear').onclick = () => { if (confirm('Remove all lyrics of this song?')) { W = []; lyShow(); } };
 const applyOff = () => { if (lyRT && lib[cur]?.id === lyId) lyRT.off = +$('#ly_off').value || 0; };
