@@ -1,0 +1,9 @@
+{
+  "name": "audio-visualizer",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Audio player with playlists and an NCS-style visualizer that exports MP4 videos. Runs locally or on Vercel.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

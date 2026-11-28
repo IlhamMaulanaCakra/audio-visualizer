@@ -1,0 +1,11 @@
+node_modules/
+.vercel/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# data written by older versions of this app (songs are now stored in the browser, not on disk)
+library/
+library.json
+playlists.json
