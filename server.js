@@ -5,17 +5,6 @@ const http = require('http'), fs = require('fs'), os = require('os'), path = req
 const { spawn } = require('child_process');
 const music = require('./lib/music.js');
 
-// Load .env locally if present (zero dependencies; never committed to git)
-const envPath = path.join(__dirname, '.env');
-if (fs.existsSync(envPath)) {
-  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const t = line.trim(); if (!t || t.startsWith('#')) continue;
-    const i = t.indexOf('='); if (i < 0) continue;
-    const k = t.slice(0, i).trim(), v = t.slice(i + 1).trim().replace(/^["']|["']$/g, '');
-    if (k && !(k in process.env)) process.env[k] = v;
-  }
-}
-
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '127.0.0.1';          // HOST=0.0.0.0 npm start  -> also reachable from your phone on the same Wi-Fi
 const PUB = path.join(__dirname, 'public');
@@ -38,7 +27,6 @@ http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/art') return music.art(req, res);
     if (req.method === 'GET' && p === '/api/lyrics') return music.lyrics(req, res);
     if (req.method === 'GET' && p === '/api/translate') return music.translate(req, res);
-    if ((req.method === 'GET' || req.method === 'POST') && p === '/api/transcribe') return music.transcribe(req, res);
 
     if (req.method === 'POST' && p === '/api/convert') {      // browser recording -> clean H.264 + AAC MP4 (only when ffmpeg is installed)
       if (!hasFfmpeg) { res.writeHead(501); return res.end('ffmpeg not available'); }
