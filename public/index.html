@@ -176,7 +176,8 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <div class="row"><input type="text" id="ly_q" placeholder="artist title"><button type="button" id="ly_find">Find online</button><button type="button" id="ly_imp">Import .lrc / .txt</button></div>
     <div class="row">
       <select id="ly_lang" title="Song language for AI karaoke transcription"><option value="auto">AI Lang: Auto</option><option value="en">English</option><option value="ja">Japanese</option><option value="id">Indonesian</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="es">Spanish</option><option value="fr">French</option></select>
-      <button type="button" id="ly_ai" class="on" title="Generate word-level karaoke lyrics from this song using Groq Whisper. If you paste plain lyrics below first, it aligns them to the vocals.">✨ AI Transcribe</button>
+      <button type="button" id="ly_ai" class="on" title="Auto-transcribe word-level karaoke lyrics directly from the audio/video using Groq Whisper">✨ AI Transcribe</button>
+      <button type="button" id="ly_sync" title="Auto-sync the manual / plain lyrics in the box below to the audio/video with word-level karaoke timing">🔗 Auto-sync lyrics</button>
       <input type="password" id="ly_gkey" placeholder="Groq API key (gsk_…)" style="flex:1;min-width:120px" title="Only needed if GROQ_API_KEY is not set on the server">
     </div>
     <div id="ly_res"></div>
@@ -1290,25 +1291,30 @@ $('#lyb').onclick = () => {
 };
 $('#ly_lang').onchange = () => { S.aiLang = $('#ly_lang').value; keep(); };
 $('#ly_gkey').onchange = () => { S.gkey = $('#ly_gkey').value.trim(); keep(); };
-$('#ly_ai').onclick = async () => {
-  const b = $('#ly_ai'), f = await dbGet(lyId + ':file');
-  if (!f) return lyMsg('Audio file not found in browser storage.');
+async function runAiLyrics(syncManual) {
+  const b1 = $('#ly_ai'), b2 = $('#ly_sync'), f = await dbGet(lyId + ':file');
+  if (!f) return lyMsg('Audio/video file not found in browser storage.');
   const apiKey = $('#ly_gkey').value.trim();
   if (!HAS_GROQ && !apiKey) { $('#ly_gkey').hidden = false; $('#ly_gkey').focus(); return lyMsg('Paste your Groq API key (gsk_…) first, or set GROQ_API_KEY on the server.'); }
   if (apiKey) { S.gkey = apiKey; keep(); }
-  // If user pasted plain untimed lyrics in the Lyrics view, use Forced Lyrics Sync alignment!
-  const rawTxt = lyView === 't' ? $('#ly_t').value.trim() : '';
-  const knownLyrics = rawTxt && !/^\[\d+:\d+/m.test(rawTxt) ? rawTxt : '';
-  b.disabled = true;
+  let knownLyrics = '';
+  if (syncManual) {
+    if (lyView !== 't') { lyCommit(); lyView = 't'; $('#ly_view').value = 't'; lyShow(); }
+    knownLyrics = $('#ly_t').value.trim();
+    if (!knownLyrics) return lyMsg('Paste or load plain lyrics in the box first, then click Auto-sync lyrics.');
+  }
+  b1.disabled = b2.disabled = true;
   try {
     const res = await LrcAI.transcribe(f, { lang: $('#ly_lang').value, knownLyrics, apiKey, onStatus: lyMsg });
     if (!res.lines.length) return lyMsg('No vocals/lyrics were detected in this track.');
     W = res.lines; lyView = 't'; $('#ly_view').value = 't'; lyShow();
-    lyMsg(`${res.aligned ? 'Aligned' : 'Transcribed'} ${res.lines.length} karaoke lines in ${res.elapsed}s. Check it, then Save.`);
+    lyMsg(`${res.aligned ? 'Synced' : 'Transcribed'} ${res.lines.length} karaoke lines in ${res.elapsed}s. Check it, then Save.`);
   } catch (e) {
-    lyMsg('AI Transcribe failed: ' + (e.message || e));
-  } finally { b.disabled = false; }
-};
+    lyMsg((syncManual ? 'Auto-sync' : 'AI Transcribe') + ' failed: ' + (e.message || e));
+  } finally { b1.disabled = b2.disabled = false; }
+}
+$('#ly_ai').onclick = () => runAiLyrics(false);
+$('#ly_sync').onclick = () => runAiLyrics(true);
 $('#ly_view').onchange = () => { const nv = $('#ly_view').value; lyCommit(); lyView = nv; lyShow(); };
 $('#ly_find').onclick = async () => {
   const q = $('#ly_q').value.trim(); if (!q) return;
@@ -1321,7 +1327,7 @@ $('#ly_find').onclick = async () => {
 $('#ly_res').onclick = e => {
   const b = e.target.closest('.lr'); if (!b) return;
   const x = lyList[+b.dataset.i]; W = parseLrc(x.syncedLyrics || x.plainLyrics || ''); lyView = 't'; $('#ly_view').value = 't'; lyShow(); $('#ly_res').innerHTML = '';
-  lyMsg(x.syncedLyrics ? 'Loaded. Check it, then Save.' : 'Loaded without timing. Use Tap timing (or Spread evenly), then Save.');
+  lyMsg(x.syncedLyrics ? 'Loaded. Check it, then Save.' : 'Loaded without timing. Click "Auto-sync lyrics" (or Tap timing), then Save.');
 };
 $('#ly_imp').onclick = () => $('#ly_file').click();
 $('#ly_file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; W = parseLrc(await f.text()); lyView = 't'; $('#ly_view').value = 't'; lyShow(); lyMsg('Imported. Check it, then Save.'); };

@@ -77,17 +77,41 @@
     return 1 - levenshtein(na, nb) / Math.max(na.length, nb.length);
   }
 
+  // Split a lyric line into alignable units: space-separated words for Latin/Korean, or script-grouped chunks for spaceless CJK/Japanese
+  function splitLineTokens(clean) {
+    if (/\s/.test(clean)) return { parts: clean.split(/\s+/).filter(Boolean), cjk: false };
+    if (/[぀-ヿ一-鿿]/.test(clean)) {
+      const m = clean.match(/[一-鿿]{1,2}|[ぁ-ゖー]{1,3}|[ァ-ヶー]{1,3}|[A-Za-z0-9']+|[^\s]/g);
+      return { parts: m || [clean], cjk: true };
+    }
+    return { parts: [clean], cjk: false };
+  }
+
   // Needleman-Wunsch sequence alignment between pasted plain lyrics and Whisper word timestamps
   function alignKnownLyrics(knownLyricsText, whisperWords, totalDuration) {
     const rawLines = knownLyricsText.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^\[[a-z]{2}:.*\]$/i.test(l));
-    const targetWords = [];
+    const targetWords = [], lineIsCjk = [];
     rawLines.forEach((lineText, lineIdx) => {
       const clean = lineText.replace(/^\[\d+:\d+(?:\.\d+)?\]/g, '').replace(/<\d+:\d+(?:\.\d+)?>/g, '').trim();
-      clean.split(/\s+/).filter(Boolean).forEach(w => targetWords.push({ word: w, lineIdx, matchedStart: null, matchedEnd: null }));
+      if (!clean) return;
+      const { parts, cjk } = splitLineTokens(clean);
+      lineIsCjk[lineIdx] = cjk;
+      parts.forEach(w => targetWords.push({ word: w, lineIdx, matchedStart: null, matchedEnd: null }));
     });
     if (!targetWords.length) return [];
 
-    const asrWords = (whisperWords || []).filter(w => w.word);
+    // Expand spaceless CJK Whisper segments/words into comparable chunks if needed
+    const asrWords = [];
+    for (const w of whisperWords || []) {
+      if (!w.word) continue;
+      if (!/\s/.test(w.word) && /[぀-ヿ一-鿿]/.test(w.word) && w.word.length > 3) {
+        const { parts } = splitLineTokens(w.word);
+        const step = Math.max(0.08, (w.end - w.start) / parts.length);
+        parts.forEach((p, k) => asrWords.push({ word: p, start: w.start + k * step, end: w.start + (k + 1) * step }));
+      } else {
+        asrWords.push(w);
+      }
+    }
     if (asrWords.length) {
       const N = targetWords.length, M = asrWords.length, GAP_T = -0.35, GAP_A = -0.25;
       const score = Array.from({ length: N + 1 }, () => new Float32Array(M + 1));
@@ -122,9 +146,14 @@
       if (targetWords[idx].matchedStart !== null) { idx++; continue; }
       let endGap = idx;
       while (endGap < targetWords.length && targetWords[endGap].matchedStart === null) endGap++;
-      const prevEnd = idx > 0 ? targetWords[idx - 1].matchedEnd : 0.5;
-      const nextStart = endGap < targetWords.length ? targetWords[endGap].matchedStart : Math.max(prevEnd + (endGap - idx) * 0.45, totalDuration - 0.5);
-      const step = Math.max(0.15 * (endGap - idx), nextStart - prevEnd) / (endGap - idx);
+      const count = endGap - idx;
+      const nextStart = endGap < targetWords.length ? targetWords[endGap].matchedStart : null;
+      // Leading unmatched words sit right before the first matched word (not stretched back to 0.5s over an instrumental intro)
+      const prevEnd = idx > 0
+        ? targetWords[idx - 1].matchedEnd
+        : (nextStart !== null ? Math.max(0, nextStart - count * 0.4) : 0.5);
+      const endTarget = nextStart !== null ? nextStart : Math.max(prevEnd + count * 0.45, totalDuration - 0.5);
+      const step = Math.max(0.15 * count, endTarget - prevEnd) / count;
       for (let k = idx; k < endGap; k++) {
         const s = prevEnd + (k - idx) * step;
         targetWords[k].matchedStart = s;
@@ -139,9 +168,9 @@
       linesMap.get(tw.lineIdx).push({ word: tw.word, start: +tw.matchedStart.toFixed(2), end: +Math.max(tw.matchedEnd, tw.matchedStart + 0.1).toFixed(2) });
     }
     const lines = [];
-    for (const [, words] of [...linesMap.entries()].sort((a, b) => a[0] - b[0])) {
+    for (const [lineIdx, words] of [...linesMap.entries()].sort((a, b) => a[0] - b[0])) {
       for (let w = 0; w < words.length - 1; w++) if (words[w].end > words[w + 1].start) words[w].end = words[w + 1].start;
-      lines.push({ start: words[0].start, end: words[words.length - 1].end, words });
+      lines.push({ start: words[0].start, end: words[words.length - 1].end, words, cjk: !!lineIsCjk[lineIdx] });
     }
     return lines;
   }
@@ -184,7 +213,7 @@
   function toVisualizerLines(lines) {
     return lines.map(l => ({
       t: l.start,
-      text: l.words.map(w => w.word).join(' '),
+      text: l.words.map(w => w.word).join(l.cjk ? '' : ' '),
       words: l.words.map(w => ({ t: w.start, w: w.word }))
     }));
   }
