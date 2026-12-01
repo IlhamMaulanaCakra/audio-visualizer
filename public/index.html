@@ -174,6 +174,11 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
   <form method="dialog">
     <b id="ly_h" style="display:block;margin-bottom:8px"></b>
     <div class="row"><input type="text" id="ly_q" placeholder="artist title"><button type="button" id="ly_find">Find online</button><button type="button" id="ly_imp">Import .lrc / .txt</button></div>
+    <div class="row">
+      <select id="ly_lang" title="Song language for AI karaoke transcription"><option value="auto">AI Lang: Auto</option><option value="en">English</option><option value="ja">Japanese</option><option value="id">Indonesian</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="es">Spanish</option><option value="fr">French</option></select>
+      <button type="button" id="ly_ai" class="on" title="Generate word-level karaoke lyrics from this song using Groq Whisper. If you paste plain lyrics below first, it aligns them to the vocals.">✨ AI Transcribe</button>
+      <input type="password" id="ly_gkey" placeholder="Groq API key (gsk_…)" style="flex:1;min-width:120px" title="Only needed if GROQ_API_KEY is not set on the server">
+    </div>
     <div id="ly_res"></div>
     <div class="row"><select id="ly_view"><option value="t">Lyrics (with times)</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><button type="button" id="ly_auto">Auto-fill this view</button><button type="button" id="ly_clear">Clear all</button></div>
     <textarea id="ly_t" spellcheck="false" placeholder="[00:12.50] First line&#10;[00:16.00] Second line&#10;&#10;Or paste plain lyrics (one line per row) and use Tap timing."></textarea>
@@ -196,6 +201,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
 
 <script src="/analyzer.js"></script>
 <script src="/mp4fix.js"></script>
+<script src="/lrc-ai.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1266,7 +1272,8 @@ async function autoLyrics(t) {   // after import: take the best match only when 
 }
 
 // ---- lyrics window ----
-const ly = $('#ly'); let W = [], lyView = 't', tapI = -1, lyId, lyList = [];
+const ly = $('#ly'); let W = [], lyView = 't', tapI = -1, lyId, lyList = [], HAS_GROQ = false;
+fetch('/api/transcribe').then(r => r.ok ? r.json() : null).then(j => { HAS_GROQ = !!j?.hasGroqKey; $('#ly_gkey').hidden = HAS_GROQ; }).catch(() => {});
 const lyShow = () => { $('#ly_t').value = lyView === 't' ? lrcOf(W) : W.map(l => l[lyView] || '').join('\n'); $('#ly_auto').disabled = lyView === 't'; };
 const lyCommit = () => {
   const v = $('#ly_t').value;
@@ -1278,7 +1285,29 @@ $('#lyb').onclick = () => {
   const t = lib[cur]; if (!t) return alert('Pick a track first.');
   lyId = t.id; W = JSON.parse(JSON.stringify(t.lyr?.lines || [])); lyView = 't'; $('#ly_view').value = 't';
   $('#ly_off').value = t.lyr?.off || 0; $('#ly_q').value = ((t.artist || '') + ' ' + t.title).trim(); $('#ly_res').innerHTML = ''; lyMsg(''); tapI = -1;
+  $('#ly_lang').value = S.aiLang || 'auto'; $('#ly_gkey').value = S.gkey || ''; $('#ly_gkey').hidden = HAS_GROQ;
   $('#ly_h').textContent = 'Lyrics: ' + t.title; lyShow(); ly.returnValue = ''; ly.showModal();
+};
+$('#ly_lang').onchange = () => { S.aiLang = $('#ly_lang').value; keep(); };
+$('#ly_gkey').onchange = () => { S.gkey = $('#ly_gkey').value.trim(); keep(); };
+$('#ly_ai').onclick = async () => {
+  const b = $('#ly_ai'), f = await dbGet(lyId + ':file');
+  if (!f) return lyMsg('Audio file not found in browser storage.');
+  const apiKey = $('#ly_gkey').value.trim();
+  if (!HAS_GROQ && !apiKey) { $('#ly_gkey').hidden = false; $('#ly_gkey').focus(); return lyMsg('Paste your Groq API key (gsk_…) first, or set GROQ_API_KEY on the server.'); }
+  if (apiKey) { S.gkey = apiKey; keep(); }
+  // If user pasted plain untimed lyrics in the Lyrics view, use Forced Lyrics Sync alignment!
+  const rawTxt = lyView === 't' ? $('#ly_t').value.trim() : '';
+  const knownLyrics = rawTxt && !/^\[\d+:\d+/m.test(rawTxt) ? rawTxt : '';
+  b.disabled = true;
+  try {
+    const res = await LrcAI.transcribe(f, { lang: $('#ly_lang').value, knownLyrics, apiKey, onStatus: lyMsg });
+    if (!res.lines.length) return lyMsg('No vocals/lyrics were detected in this track.');
+    W = res.lines; lyView = 't'; $('#ly_view').value = 't'; lyShow();
+    lyMsg(`${res.aligned ? 'Aligned' : 'Transcribed'} ${res.lines.length} karaoke lines in ${res.elapsed}s. Check it, then Save.`);
+  } catch (e) {
+    lyMsg('AI Transcribe failed: ' + (e.message || e));
+  } finally { b.disabled = false; }
 };
 $('#ly_view').onchange = () => { const nv = $('#ly_view').value; lyCommit(); lyView = nv; lyShow(); };
 $('#ly_find').onclick = async () => {
