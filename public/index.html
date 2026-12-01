@@ -1071,28 +1071,38 @@ function parseLrc(txt) {         // LRC text -> [{ t seconds|null, text }]; stri
   return out;
 }
 let lyRT = null, lyI = -2, lyP = -1, lyT0 = 0;
-function setLy(t) {              // runtime copy for drawing: sorted timed lines + end times
+function setLy(t) {              // runtime copy for drawing: sorted timed lines, end times, smooth token timings across each line
   lyI = -2; lyP = -1;
   const lines = (t?.lyr?.lines || []).filter(l => l.t != null).sort((a, b) => a.t - b.t);
   lyRT = !lines.length ? null : { off: t.lyr.off || 0, L: lines.map((l, i) => {
     const gap = lines[i + 1] ? lines[i + 1].t - l.t : 6, chars = [...l.text].length, end = l.t + Math.min(gap, Math.max(3, chars * .5));
-    return { t: l.t, end, text: l.text, rom: l.rom, tr: l.tr };
+    const sp = /\s/.test(l.text), toks = sp ? l.text.split(/\s+/) : Array.from(l.text), t0 = [], t1 = [];
+    const wt = toks.map(x => [...x].length + .5), tot = wt.reduce((a, b) => a + b, 0), span = (end - l.t) * .9;
+    let c = l.t; wt.forEach(x => { t0.push(c); c += span * x / tot; t1.push(c); });
+    return { t: l.t, end, text: l.text, rom: l.rom, tr: l.tr, toks, sep: sp ? ' ' : '', t0, t1 };
   }) };
 }
 const lyAt = at => { const A = lyRT.L; let lo = 0, hi = A.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (A[m].t <= at) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
-function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed sentence, highlighted as a whole line (not word-by-word karaoke)
+function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed sentence, smoothly filling with highlight color as it plays
   if (!l.text || alpha <= 0) return;
   const F = FONT(), sec = S.lmode === 'rom' ? l.rom : S.lmode === 'tr' ? l.tr : '', y = L.sy0 + (sec ? fs * 1.05 : H * .5 + fs * .32) + dy;
-  g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic'; g.textAlign = 'center';
-  if (!light) { g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = L.u * .9; }
-  let f1 = fs; g.font = `700 ${f1}px ${F}`;
-  const w1 = g.measureText(l.text).width;
-  if (w1 > L.lmax) { f1 *= L.lmax / w1; g.font = `700 ${f1}px ${F}`; }
-  g.fillStyle = th.c[0]; g.fillText(l.text, L.lcx, y);
+  g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  if (!light) { g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = L.u * .8; }
+  g.font = `700 ${fs}px ${F}`;
+  let ws = l.toks.map(x => g.measureText(x).width), sw = l.sep ? g.measureText(' ').width : 0, tot = ws.reduce((a, b) => a + b, 0) + sw * (ws.length - 1);
+  const k = tot > L.lmax ? L.lmax / tot : 1;
+  if (k < 1) { g.font = `700 ${fs * k}px ${F}`; ws = ws.map(x => x * k); sw *= k; tot *= k; }
+  let x = L.lcx - tot / 2; const fh = fs * k;
+  l.toks.forEach((tk, j) => {
+    const f = Math.max(0, Math.min(1, (at - l.t0[j]) / Math.max(.05, l.t1[j] - l.t0[j])));
+    g.fillStyle = f >= 1 ? th.c[0] : 'rgba(255,255,255,.62)'; g.fillText(tk, x, y);
+    if (f > 0 && f < 1) { g.save(); g.beginPath(); g.rect(x, y - fh * 1.1, ws[j] * f, fh * 1.5); g.clip(); g.fillStyle = th.c[0]; g.fillText(tk, x, y); g.restore(); }
+    x += ws[j] + sw;
+  });
   if (sec) {
     let f2 = fs * .6; g.font = `500 ${f2}px ${F}`; const w2 = g.measureText(sec).width;
     if (w2 > L.lmax) { f2 *= L.lmax / w2; g.font = `500 ${f2}px ${F}`; }
-    g.fillStyle = 'rgba(255,255,255,.82)'; g.fillText(sec, L.lcx, y + fs * .78);
+    g.fillStyle = 'rgba(255,255,255,.82)'; g.textAlign = 'center'; g.fillText(sec, L.lcx, y + fs * .78);
   }
   g.restore();
 }
