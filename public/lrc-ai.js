@@ -197,7 +197,15 @@
     const totalChunks = Math.max(1, Math.ceil(samples.length / chunkSamples));
 
     const allWords = [], allSegmentLines = [];
-    const promptHint = (knownLyrics || '').replace(/^\[\d+:\d+(?:\.\d+)?\]/gm, '').replace(/<\d+:\d+(?:\.\d+)?>/g, '').trim().slice(0, 750);
+    const rawHint = (knownLyrics || '').replace(/^\[\d+:\d+(?:\.\d+)?\]/gm, '').replace(/<\d+:\d+(?:\.\d+)?>/g, '').trim();
+    let promptHint = '', promptBytes = 0;
+    const enc = new TextEncoder();
+    for (const ch of rawHint) {
+      const n = enc.encode(ch).length;
+      if (promptBytes + n > 800) break;
+      promptHint += ch; promptBytes += n;
+    }
+    promptHint = promptHint.trim();
 
     for (let c = 0; c < totalChunks; c++) {
       onStatus(totalChunks > 1 ? `Transcribing with Groq AI (part ${c + 1}/${totalChunks})…` : 'Transcribing with Groq AI…');
