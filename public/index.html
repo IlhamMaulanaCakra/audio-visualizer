@@ -175,9 +175,8 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <b id="ly_h" style="display:block;margin-bottom:8px"></b>
     <div class="row"><input type="text" id="ly_q" placeholder="artist title"><button type="button" id="ly_find">Find online</button><button type="button" id="ly_imp">Import .lrc / .txt</button></div>
     <div class="row">
-      <select id="ly_lang" title="Song language for AI karaoke transcription"><option value="auto">AI Lang: Auto</option><option value="en">English</option><option value="ja">Japanese</option><option value="id">Indonesian</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="es">Spanish</option><option value="fr">French</option></select>
-      <button type="button" id="ly_ai" class="on" title="Auto-transcribe word-level karaoke lyrics directly from the audio/video using Groq Whisper">✨ AI Transcribe</button>
-      <button type="button" id="ly_sync" title="Auto-sync the manual / plain lyrics in the box below to the audio/video with word-level karaoke timing">🔗 Auto-sync lyrics</button>
+      <select id="ly_lang" title="Song language for AI line timing"><option value="auto">AI Lang: Auto</option><option value="en">English</option><option value="ja">Japanese</option><option value="id">Indonesian</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="es">Spanish</option><option value="fr">French</option></select>
+      <button type="button" id="ly_ai" class="on" title="Auto-generate [mm:ss.xx] line timing. If you pasted plain lyrics below, it times your exact lines; if empty, it transcribes from the audio.">⏱ AI Auto-time</button>
       <input type="password" id="ly_gkey" placeholder="Groq API key (gsk_…)" style="flex:1;min-width:120px" title="Only needed if GROQ_API_KEY is not set on the server">
     </div>
     <div id="ly_res"></div>
@@ -1058,57 +1057,42 @@ function frame(now) {
 
 // ---------- Lyrics: find online (LRCLIB), import, edit, time by tapping; shown as karaoke under the bars ----------
 const stampOf = x => { x = Math.max(0, x); const m = Math.floor(x / 60); return String(m).padStart(2, '0') + ':' + (x - m * 60).toFixed(2).padStart(5, '0'); };
-const lrcOf = lines => lines.map(l => (l.t == null ? '' : `[${stampOf(l.t)}]`) + (l.words?.length ? l.words.map(w => `<${stampOf(w.t)}>${w.w}`).join(' ') : l.text)).join('\n');
-function parseLrc(txt) {         // LRC text -> [{ t seconds|null, text, words? }]; understands [mm:ss.xx] lines and word tags <mm:ss.xx>
+const lrcOf = lines => lines.map(l => (l.t == null ? '' : `[${stampOf(l.t)}]`) + l.text).join('\n');
+function parseLrc(txt) {         // LRC text -> [{ t seconds|null, text }]; strips any inline <mm:ss.xx> tags
   const out = [];
   for (const raw of String(txt).split(/\r?\n/)) {
     let x = raw.trim(); if (!x) continue;
     if (/^\[[a-z]+:[^\]]*\]$/i.test(x) && !/^\[\d/.test(x)) continue;                 // [ar:..] [ti:..] info tags
     const st = []; let m;
     while ((m = x.match(/^\[(\d+):(\d+(?:[.:]\d+)?)\]\s*/))) { st.push(+m[1] * 60 + +m[2].replace(':', '.')); x = x.slice(m[0].length); }
-    let words;
-    if (/<\d+:\d+(?:\.\d+)?>/.test(x)) {
-      words = []; const re = /<(\d+):(\d+(?:\.\d+)?)>([^<]*)/g; let w;
-      while ((w = re.exec(x))) if (w[3].trim()) words.push({ t: +w[1] * 60 + +w[2], w: w[3].trim() });
-      x = x.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-    }
-    if (!st.length) out.push({ t: null, text: x }); else st.forEach(t => out.push({ t, text: x, words }));
+    x = x.replace(/<\d+:\d+(?:\.\d+)?>/g, '').replace(/\s+/g, ' ').trim();
+    if (!st.length) out.push({ t: null, text: x }); else st.forEach(t => out.push({ t, text: x }));
   }
   return out;
 }
 let lyRT = null, lyI = -2, lyP = -1, lyT0 = 0;
-function setLy(t) {              // runtime copy for drawing: sorted timed lines, end times, word timings (estimated unless the lyrics carry word tags)
+function setLy(t) {              // runtime copy for drawing: sorted timed lines + end times
   lyI = -2; lyP = -1;
   const lines = (t?.lyr?.lines || []).filter(l => l.t != null).sort((a, b) => a.t - b.t);
   lyRT = !lines.length ? null : { off: t.lyr.off || 0, L: lines.map((l, i) => {
     const gap = lines[i + 1] ? lines[i + 1].t - l.t : 6, chars = [...l.text].length, end = l.t + Math.min(gap, Math.max(3, chars * .5));
-    const sp = /\s/.test(l.text), toks = l.words?.length ? l.words.map(w => w.w) : sp ? l.text.split(/\s+/) : Array.from(l.text), t0 = [], t1 = [];
-    if (l.words?.length) l.words.forEach((w, j) => { t0.push(w.t); t1.push(l.words[j + 1]?.t ?? end); });
-    else { const wt = toks.map(x => [...x].length + .5), tot = wt.reduce((a, b) => a + b, 0), span = (end - l.t) * .9; let c = l.t; wt.forEach(x => { t0.push(c); c += span * x / tot; t1.push(c); }); }
-    return { t: l.t, end, text: l.text, rom: l.rom, tr: l.tr, toks, sep: sp || l.words?.length ? ' ' : '', t0, t1 };
+    return { t: l.t, end, text: l.text, rom: l.rom, tr: l.tr };
   }) };
 }
 const lyAt = at => { const A = lyRT.L; let lo = 0, hi = A.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (A[m].t <= at) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
-function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one sentence, words fill with color as they are sung
+function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed sentence, highlighted as a whole line (not word-by-word karaoke)
   if (!l.text || alpha <= 0) return;
   const F = FONT(), sec = S.lmode === 'rom' ? l.rom : S.lmode === 'tr' ? l.tr : '', y = L.sy0 + (sec ? fs * 1.05 : H * .5 + fs * .32) + dy;
-  g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-  if (!light) { g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = L.u * .8; }
-  g.font = `700 ${fs}px ${F}`;
-  let ws = l.toks.map(x => g.measureText(x).width), sw = l.sep ? g.measureText(' ').width : 0, tot = ws.reduce((a, b) => a + b, 0) + sw * (ws.length - 1);
-  const k = tot > L.lmax ? L.lmax / tot : 1;
-  if (k < 1) { g.font = `700 ${fs * k}px ${F}`; ws = ws.map(x => x * k); sw *= k; tot *= k; }
-  let x = L.lcx - tot / 2; const fh = fs * k;
-  l.toks.forEach((tk, j) => {
-    const f = Math.max(0, Math.min(1, (at - l.t0[j]) / Math.max(.05, l.t1[j] - l.t0[j])));
-    g.fillStyle = f >= 1 ? th.c[0] : 'rgba(255,255,255,.62)'; g.fillText(tk, x, y);
-    if (f > 0 && f < 1) { g.save(); g.beginPath(); g.rect(x, y - fh * 1.1, ws[j] * f, fh * 1.5); g.clip(); g.fillStyle = th.c[0]; g.fillText(tk, x, y); g.restore(); }
-    x += ws[j] + sw;
-  });
+  g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+  if (!light) { g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = L.u * .9; }
+  let f1 = fs; g.font = `700 ${f1}px ${F}`;
+  const w1 = g.measureText(l.text).width;
+  if (w1 > L.lmax) { f1 *= L.lmax / w1; g.font = `700 ${f1}px ${F}`; }
+  g.fillStyle = th.c[0]; g.fillText(l.text, L.lcx, y);
   if (sec) {
     let f2 = fs * .6; g.font = `500 ${f2}px ${F}`; const w2 = g.measureText(sec).width;
     if (w2 > L.lmax) { f2 *= L.lmax / w2; g.font = `500 ${f2}px ${F}`; }
-    g.fillStyle = 'rgba(255,255,255,.82)'; g.textAlign = 'center'; g.fillText(sec, L.lcx, y + fs * .78);
+    g.fillStyle = 'rgba(255,255,255,.82)'; g.fillText(sec, L.lcx, y + fs * .78);
   }
   g.restore();
 }
@@ -1291,30 +1275,24 @@ $('#lyb').onclick = () => {
 };
 $('#ly_lang').onchange = () => { S.aiLang = $('#ly_lang').value; keep(); };
 $('#ly_gkey').onchange = () => { S.gkey = $('#ly_gkey').value.trim(); keep(); };
-async function runAiLyrics(syncManual) {
-  const b1 = $('#ly_ai'), b2 = $('#ly_sync'), f = await dbGet(lyId + ':file');
+$('#ly_ai').onclick = async () => {
+  const b = $('#ly_ai'), f = await dbGet(lyId + ':file');
   if (!f) return lyMsg('Audio/video file not found in browser storage.');
   const apiKey = $('#ly_gkey').value.trim();
   if (!HAS_GROQ && !apiKey) { $('#ly_gkey').hidden = false; $('#ly_gkey').focus(); return lyMsg('Paste your Groq API key (gsk_…) first, or set GROQ_API_KEY on the server.'); }
   if (apiKey) { S.gkey = apiKey; keep(); }
-  let knownLyrics = '';
-  if (syncManual) {
-    if (lyView !== 't') { lyCommit(); lyView = 't'; $('#ly_view').value = 't'; lyShow(); }
-    knownLyrics = $('#ly_t').value.trim();
-    if (!knownLyrics) return lyMsg('Paste or load plain lyrics in the box first, then click Auto-sync lyrics.');
-  }
-  b1.disabled = b2.disabled = true;
+  if (lyView !== 't') { lyCommit(); lyView = 't'; $('#ly_view').value = 't'; lyShow(); }
+  const knownLyrics = $('#ly_t').value.trim();
+  b.disabled = true;
   try {
     const res = await LrcAI.transcribe(f, { lang: $('#ly_lang').value, knownLyrics, apiKey, onStatus: lyMsg });
     if (!res.lines.length) return lyMsg('No vocals/lyrics were detected in this track.');
     W = res.lines; lyView = 't'; $('#ly_view').value = 't'; lyShow();
-    lyMsg(`${res.aligned ? 'Synced' : 'Transcribed'} ${res.lines.length} karaoke lines in ${res.elapsed}s. Check it, then Save.`);
+    lyMsg(`${res.aligned ? 'Timed' : 'Transcribed'} ${res.lines.length} lines in ${res.elapsed}s. Check it, then Save.`);
   } catch (e) {
-    lyMsg((syncManual ? 'Auto-sync' : 'AI Transcribe') + ' failed: ' + (e.message || e));
-  } finally { b1.disabled = b2.disabled = false; }
-}
-$('#ly_ai').onclick = () => runAiLyrics(false);
-$('#ly_sync').onclick = () => runAiLyrics(true);
+    lyMsg('AI Auto-time failed: ' + (e.message || e));
+  } finally { b.disabled = false; }
+};
 $('#ly_view').onchange = () => { const nv = $('#ly_view').value; lyCommit(); lyView = nv; lyShow(); };
 $('#ly_find').onclick = async () => {
   const q = $('#ly_q').value.trim(); if (!q) return;
@@ -1327,7 +1305,7 @@ $('#ly_find').onclick = async () => {
 $('#ly_res').onclick = e => {
   const b = e.target.closest('.lr'); if (!b) return;
   const x = lyList[+b.dataset.i]; W = parseLrc(x.syncedLyrics || x.plainLyrics || ''); lyView = 't'; $('#ly_view').value = 't'; lyShow(); $('#ly_res').innerHTML = '';
-  lyMsg(x.syncedLyrics ? 'Loaded. Check it, then Save.' : 'Loaded without timing. Click "Auto-sync lyrics" (or Tap timing), then Save.');
+  lyMsg(x.syncedLyrics ? 'Loaded. Check it, then Save.' : 'Loaded without timing. Click "AI Auto-time" (or Tap timing), then Save.');
 };
 $('#ly_imp').onclick = () => $('#ly_file').click();
 $('#ly_file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; W = parseLrc(await f.text()); lyView = 't'; $('#ly_view').value = 't'; lyShow(); lyMsg('Imported. Check it, then Save.'); };
