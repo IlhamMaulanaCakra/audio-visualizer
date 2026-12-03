@@ -121,16 +121,20 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <div class="row">
       <button id="prev">⏮</button><button id="pp">▶</button><button id="next">⏭</button>
       <button id="shuf">Shuffle</button><button id="rep">Repeat</button>
-      <input id="vol" type="range" min="0" max="1" step="0.01" style="width:90px" title="Volume">
-      <label title="Background blur (saved per song)" style="display:flex;align-items:center;gap:6px">Blur <input id="blur" type="range" min="0" max="100" value="45" style="width:90px"></label>
+      <input id="vol" type="range" min="0" max="1" step="0.01" style="width:84px" title="Volume">
+      <label title="Background blur (saved per song)" style="display:flex;align-items:center;gap:5px">Blur <input id="blur" type="range" min="0" max="100" value="45" style="width:76px"></label>
+      <label title="Background dark overlay (lower = brighter video, saved per song)" style="display:flex;align-items:center;gap:5px">Dim <input id="dim" type="range" min="0" max="85" value="52" style="width:76px"></label>
       <span class="sp"></span>
       <select id="theme" title="Genre / theme: detected automatically, you can change it (saved per song)"></select>
       <select id="ratio" title="Video shape"><option>16:9</option><option>9:16</option><option>1:1</option></select>
       <select id="qual" title="Video quality for the preview and the export"><option value="720p60">720p · 60 fps (PC, recommended)</option><option value="1080p30">1080p · 30 fps</option><option value="720p30">720p · 30 fps</option><option value="480p30">480p · 30 fps (phone, light)</option></select>
+    </div>
+    <div class="row">
       <label><input type="checkbox" id="disc"> Disc</label>
       <label><input type="checkbox" id="info"> Info</label>
       <label title="Show video in the background (off = cover or theme background)"><input type="checkbox" id="vbg"> Video bg</label>
-      <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Extra language lines under the lyrics"><option value="off">Extra lines: off</option><option value="rom">Romaji</option><option value="tr">English translation</option><option value="both">Romaji + English (3 lines)</option></select><button id="lyb">Lyrics…</button>
+      <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Second line under the lyrics"><option value="off">2nd line: off</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><select id="l3" title="Third language line under the lyrics"><option value="off">3rd line: off</option><option value="id">3rd: Indonesian</option><option value="en">3rd: English</option><option value="ja">3rd: Japanese</option><option value="ko">3rd: Korean</option><option value="zh-CN">3rd: Chinese</option><option value="ms">3rd: Malay</option><option value="es">3rd: Spanish</option><option value="fr">3rd: French</option><option value="de">3rd: German</option><option value="th">3rd: Thai</option><option value="vi">3rd: Vietnamese</option><option value="tl">3rd: Filipino</option><option value="ar">3rd: Arabic</option><option value="ru">3rd: Russian</option></select><button id="lyb">Lyrics…</button>
+      <span class="sp"></span>
       <button id="edit">Edit</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button>
     </div>
     <div class="row">
@@ -146,6 +150,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
         <label>Width <input id="l_bw" type="range" min="30" max="100"></label>
         <label>Sensitivity <input id="l_s" type="range" min="50" max="200"></label>
         <label>Glow <input id="l_g" type="range" min="0" max="100"></label>
+        <label>Lyrics size <input id="l_ls" type="range" min="60" max="150"></label>
         <label>Font <select id="l_f"><option value="">System</option><option>Poppins</option><option>Montserrat</option><option>Inter</option><option>Space Grotesk</option><option value="MyFont">My font file…</option></select></label>
         <label>Watermark <input id="l_w" type="text" maxlength="40" placeholder="text, top right"></label>
       </div>
@@ -186,7 +191,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <b id="ly_h" style="display:block;margin-bottom:8px"></b>
     <div class="row"><input type="text" id="ly_q" placeholder="artist title"><button type="button" id="ly_find">Find online</button><button type="button" id="ly_imp">Import .lrc / .txt</button></div>
     <div id="ly_res"></div>
-    <div class="row"><select id="ly_view"><option value="t">Lyrics (text)</option><option value="tap">Timing list (stamp &amp; nudge)</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><button type="button" id="ly_auto">Auto-fill this view</button><button type="button" id="ly_clear">Clear all</button></div>
+    <div class="row"><select id="ly_view"><option value="t">Lyrics (text)</option><option value="tap">Timing list (stamp &amp; nudge)</option><option value="rom">Romaji</option><option value="tr">English translation</option><option value="tr3">3rd language</option></select><button type="button" id="ly_auto">Auto-fill this view</button><button type="button" id="ly_clear">Clear all</button></div>
     <textarea id="ly_t" spellcheck="false" placeholder="[00:12.50] First line&#10;[00:16.00] Second line&#10;&#10;Or paste plain lyrics (one line per row) and use Tap timing."></textarea>
     <div id="ly_list" hidden></div>
     <div class="row">Offset <input type="number" id="ly_off" step="0.1" value="0"> s <button type="button" id="ly_m">−0.5</button><button type="button" id="ly_p">+0.5</button><small style="color:#888">+ = lyrics later</small><span class="sp"></span><button type="button" id="ly_even" title="Rough draft: spreads the lines evenly over the song">Spread evenly</button></div>
@@ -403,7 +408,8 @@ async function del(id) {
 const akey = t => t.artist?.trim() ? 'av:' + t.artist.trim().toLowerCase() : t.id + ':avatar';
 const hasVidBg = t => S.vidBg !== false && (t?.bg === 'video' || (t?.video && !t?.bg));
 const blurOf = t => t?.blur ?? (t?.bg || hasVidBg(t) ? 0 : 45);          // soft by default for the cover background, sharp for your own image or video
-const syncTheme = () => { $('#theme').value = lib[cur]?.theme || 'electronic'; $('#blur').value = blurOf(lib[cur]); };
+const dimOf = t => t?.dim ?? (hasVidBg(t) ? 30 : 52);                     // lighter dim by default for video backgrounds so videos stay vivid
+const syncTheme = () => { $('#theme').value = lib[cur]?.theme || 'electronic'; $('#blur').value = blurOf(lib[cur]); $('#dim').value = dimOf(lib[cur]); };
 let analyzing = false; const tried = new Set();
 async function analyzeTrack(t) {
   let a = null;
@@ -567,6 +573,8 @@ $('#ratio').onchange = () => { S.ratio = $('#ratio').value; keep(); setRatio(); 
 $('#qual').onchange = () => { S.qual = $('#qual').value; keep(); setRatio(); };
 $('#blur').oninput = () => { const t = lib[cur]; if (t) { t.blur = +$('#blur').value; buildBg(); } };      // live preview while dragging
 $('#blur').onchange = () => { if (lib[cur]) saveMeta(); };                                                  // saved when you let go
+$('#dim').oninput = () => { const t = lib[cur]; if (t) t.dim = +$('#dim').value; };
+$('#dim').onchange = () => { if (lib[cur]) saveMeta(); };
 $('#disc').onchange = () => { S.disc = $('#disc').checked; keep(); };
 $('#info').onchange = () => { S.info = $('#info').checked; keep(); };
 $('#vbg').onchange = () => {
@@ -1063,7 +1071,7 @@ function frame(now) {
   if (vidSrc && vidSrc.readyState >= 2 && vidSrc.videoWidth) paintBg(g, vidSrc, vidSrc.videoWidth, vidSrc.videoHeight, w, h, blurOf(t) / 100 * w / 16, t?.bgRes || 720);   // video background (imported video or custom looping video)
   else if (bgCache) g.drawImage(bgCache, 0, 0);
   else { bg = false; g.fillStyle = th.bg; g.fillRect(0, 0, w, h); }
-  if (bg) { g.fillStyle = 'rgba(0,0,0,.52)'; g.fillRect(0, 0, w, h); }                       // dim a little so the text and bars stay readable
+  if (bg) { const dm = dimOf(t) / 100; if (dm > 0) { g.fillStyle = `rgba(0,0,0,${dm})`; g.fillRect(0, 0, w, h); } }                       // dim overlay (adjustable per song)
   const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .45, w / 2, h / 2, Math.max(w, h) * .75);   // vignette
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.65)');
   g.fillStyle = vg; g.fillRect(0, 0, w, h);
@@ -1104,17 +1112,17 @@ function setLy(t) {              // runtime copy for drawing: sorted timed lines
     const sp = /\s/.test(l.text), toks = sp ? l.text.split(/\s+/) : Array.from(l.text), t0 = [], t1 = [];
     const wt = toks.map(x => [...x].length + .5), tot = wt.reduce((a, b) => a + b, 0), span = (end - l.t) * .9;
     let c = l.t; wt.forEach(x => { t0.push(c); c += span * x / tot; t1.push(c); });
-    return { t: l.t, end, text: l.text, rom: l.rom, tr: l.tr, toks, sep: sp ? ' ' : '', t0, t1 };
+    return { t: l.t, end, text: l.text, rom: l.rom, tr: l.tr, tr3: l.tr3, toks, sep: sp ? ' ' : '', t0, t1 };
   }) };
 }
 const lyAt = at => { const A = lyRT.L; let lo = 0, hi = A.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (A[m].t <= at) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
 function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed sentence, smoothly filling with highlight color as it plays; supports 2nd & 3rd language lines
   if (!l.text || alpha <= 0) return;
   const F = FONT();
-  const sec = S.lmode === 'rom' || S.lmode === 'both' ? (l.rom || '') : S.lmode === 'tr' ? (l.tr || '') : '';
-  const thr = S.lmode === 'both' ? (l.tr || '') : '';
+  const sec = S.lmode === 'rom' ? (l.rom || '') : S.lmode === 'tr' ? (l.tr || '') : '';
+  const thr = S.l3 && S.l3 !== 'off' ? (l.tr3 || '') : '';
   const has3 = !!(sec && thr), has2 = !!(sec || thr);
-  const f1 = has3 ? Math.min(fs, H / 2.65) : fs;
+  const f1 = has3 ? fs * .78 : fs;
   const y = L.sy0 + (has3 ? f1 * .95 : has2 ? f1 * 1.05 : H * .5 + f1 * .32) + dy;
   g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   if (!light) { g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = L.u * .8; }
@@ -1147,7 +1155,7 @@ function drawLyrics(g, L, th, now, light) {    // current sentence slides up int
   if (!lyRT || S.lyr === false) return;
   const at = audio.currentTime - lyRT.off, i = lyAt(at);
   if (i !== lyI) { lyP = lyI; lyI = i; lyT0 = now; }
-  const p = Math.min(1, (now - lyT0) / 280), e = 1 - Math.pow(1 - p, 3), H = L.sy1 - L.sy0, fs = Math.min(4.4 * L.u, H / 2.1), slide = H * .5;
+  const p = Math.min(1, (now - lyT0) / 280), e = 1 - Math.pow(1 - p, 3), H = L.sy1 - L.sy0, fs = Math.min(4.4 * L.u, H / 2.1) * ((S.lsize ?? 100) / 100), slide = H * .5;
   if (p < 1 && lyP >= 0 && lyP !== i) lyLine(g, L, lyRT.L[lyP], at, -e * slide, 1 - e, th, light, fs, H);
   if (i >= 0) lyLine(g, L, lyRT.L[i], at, (1 - e) * slide, e * Math.max(0, Math.min(1, 1 - (at - lyRT.L[i].end) / .6)), th, light, fs, H);
 }
@@ -1241,12 +1249,7 @@ function tokensToRomaji(toks) {
   });
   return part.join(' ').replace(/\s+([,.!?、。！？])/g, '$1').replace(/\s+/g, ' ').trim();
 }
-async function fillSecondary(lines, mode, st) {   // fills romaji ('rom'), English translation ('tr'), or both ('both'); returns { n, warn }
-  if (mode === 'both') {
-    const r1 = await fillSecondary(lines, 'rom', st);
-    const r2 = await fillSecondary(lines, 'tr', st);
-    return { n: r1.n + r2.n, warn: r1.warn || r2.warn };
-  }
+async function fillSecondary(lines, mode, st, toLang = 'en') {   // fills romaji ('rom'), English ('tr'), or 3rd language ('tr3'); returns { n, warn }
   if (mode === 'rom') {
     const need = lines.filter(l => l.text && (!l.rom || KANJI.test(l.rom)) && JP.test(l.text));
     if (!need.length) return { n: 0 };
@@ -1265,14 +1268,40 @@ async function fillSecondary(lines, mode, st) {   // fills romaji ('rom'), Engli
     return { n: need.length };
   }
   const kana = lines.some(l => /[぀-ヿ]/.test(l.text || ''));
-  const lang = l => /[぀-ヿ]/.test(l.text) || (kana && KANJI.test(l.text)) ? 'ja' : /[가-힯]/.test(l.text) ? 'ko' : KANJI.test(l.text) ? 'zh-CN' : /[Ѐ-ӿ]/.test(l.text) ? 'ru' : 'autodetect';
-  const need = lines.filter(l => l.text && !l.tr && /[^\x00-\x7f]/.test(l.text));            // plain English lines need no translation
-  let done = 0, i = 0;
-  await Promise.all([0, 1, 2].map(async () => {
-    while (i < need.length) {
-      const l = need[i++];
-      try { const r = await fetch('/api/translate?from=' + lang(l) + '&q=' + encodeURIComponent(l.text)); if (r.ok) { l.tr = (await r.json()).text || ''; if (l.tr) done++; } } catch {}
-      st?.(`Translating… ${Math.min(i, need.length)}/${need.length}`);
+  const lang = l => /[぀-ヿ]/.test(l.text) || (kana && KANJI.test(l.text)) ? 'ja' : /[가-힯]/.test(l.text) ? 'ko' : KANJI.test(l.text) ? 'zh-CN' : /[Ѐ-ӿ]/.test(l.text) ? 'ru' : toLang === 'en' ? 'autodetect' : 'en';
+  const field = mode === 'tr3' ? 'tr3' : 'tr', target = mode === 'tr3' ? toLang : 'en';
+  const need = lines.filter(l => l.text && (mode === 'tr3' ? (!l.tr3 || l.tr3Lang !== target) : (!l.tr && /[^\x00-\x7f]/.test(l.text))));
+  const trOne = async (src, q) => {
+    try { const r = await fetch('/api/translate?from=' + src + '&to=' + encodeURIComponent(target) + '&q=' + encodeURIComponent(q)); return r.ok ? ((await r.json()).text || '') : ''; } catch { return ''; }
+  };
+  // Group lines with the same source language into batches (~380 chars) so translation is much faster
+  const batches = []; let curB = null;
+  for (const l of need) {
+    const src = lang(l);
+    if (src === target) { l[field] = l.text; if (mode === 'tr3') l.tr3Lang = target; continue; }
+    if (!curB || curB.src !== src || curB.len + l.text.length + 1 > 380 || curB.items.length >= 10) {
+      curB = { src, items: [], len: 0 }; batches.push(curB);
+    }
+    curB.items.push(l); curB.len += l.text.length + 1;
+  }
+  let done = need.filter(l => l[field] && (mode !== 'tr3' || l.tr3Lang === target)).length, prog = done, bi = 0;
+  await Promise.all([0, 1].map(async () => {
+    while (bi < batches.length) {
+      const b = batches[bi++];
+      const joined = b.items.map(l => l.text.replace(/\n+/g, ' ')).join('\n');
+      const res = await trOne(b.src, joined);
+      const parts = res ? res.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [];
+      if (parts.length === b.items.length) {
+        b.items.forEach((l, k) => { l[field] = parts[k]; if (mode === 'tr3') l.tr3Lang = target; done++; });
+        prog += b.items.length; st?.(`Translating… ${Math.min(prog, need.length)}/${need.length}`);
+      } else {
+        // Fallback to single-line requests if newlines weren't preserved
+        for (const l of b.items) {
+          const txt = await trOne(b.src, l.text);
+          if (txt) { l[field] = txt; if (mode === 'tr3') l.tr3Lang = target; done++; }
+          prog++; st?.(`Translating… ${Math.min(prog, need.length)}/${need.length}`);
+        }
+      }
     }
   }));
   return { n: done };
@@ -1281,9 +1310,16 @@ $('#lmode').onchange = async () => {
   S.lmode = $('#lmode').value; keep();
   const t = lib[cur], mode = S.lmode; if (!t?.lyr || mode === 'off') return;
   const { n, warn } = await fillSecondary(t.lyr.lines, mode, say).catch(e => { say('Failed: ' + e.message); return { n: 0 }; });
-  if (n) { await saveMeta(); if (lib[cur]?.id === t.id) setLy(t); say(warn || (mode === 'rom' ? `Romaji added to ${n} lines. You can fix it in Lyrics…` : mode === 'both' ? `Romaji & English ready. You can fix them in Lyrics…` : `Translated ${n} lines. You can fix it in Lyrics…`)); }
+  if (n) { await saveMeta(); if (lib[cur]?.id === t.id) setLy(t); say(warn || (mode === 'rom' ? `Romaji added to ${n} lines. You can fix it in Lyrics…` : `Translated ${n} lines. You can fix it in Lyrics…`)); }
   else if (warn) say(warn);
-  else if ((mode === 'tr' || mode === 'both') && t.lyr.lines.some(l => /[^\x00-\x7f]/.test(l.text) && !l.tr)) say('Translation service did not answer (free daily limit?). Try again later or type it in Lyrics…');
+  else if (mode === 'tr' && t.lyr.lines.some(l => /[^\x00-\x7f]/.test(l.text) && !l.tr)) say('Translation service did not answer (free daily limit?). Try again later or type it in Lyrics…');
+};
+$('#l3').onchange = async () => {
+  S.l3 = $('#l3').value; keep();
+  const t = lib[cur], to = S.l3; if (!t?.lyr || to === 'off') return;
+  const { n } = await fillSecondary(t.lyr.lines, 'tr3', say, to).catch(e => { say('Failed: ' + e.message); return { n: 0 }; });
+  if (n) { await saveMeta(); if (lib[cur]?.id === t.id) setLy(t); say(`3rd language translated (${n} lines). You can fix it in Lyrics…`); }
+  else if (t.lyr.lines.some(l => l.text && (!l.tr3 || l.tr3Lang !== to))) say('Translation service did not answer (free daily limit?). Try again later or type it in Lyrics…');
 };
 $('#lyr').onchange = () => { S.lyr = $('#lyr').checked; keep(); };
 
@@ -1302,7 +1338,7 @@ async function autoLyrics(t) {   // after import: take the best match only when 
     const b = lyRank(list, t.dur)[0];
     if (b?.syncedLyrics && Math.abs(b.duration - t.dur) <= 3 && !t.lyr) {
       t.lyr = { lines: parseLrc(b.syncedLyrics), off: 0, src: 'lrclib' };
-      await saveMeta(); if (lib[cur]?.id === t.id) { setLy(t); if (S.lmode && S.lmode !== 'off') $('#lmode').onchange(); }
+      await saveMeta(); if (lib[cur]?.id === t.id) { setLy(t); if (S.lmode && S.lmode !== 'off') $('#lmode').onchange(); if (S.l3 && S.l3 !== 'off') $('#l3').onchange(); }
       say(`Lyrics found for "${t.title}".`);
     } else await saveMeta();
   } finally { lyBusy.delete(t.id); }
@@ -1336,8 +1372,8 @@ const lyShow = (scrollTo = -1) => {
 const lyCommit = () => {
   if (lyView === 'tap') return;
   const v = $('#ly_t').value;
-  if (lyView === 't') { const p = parseLrc(v); p.forEach((l, i) => { if (W[i]) { l.rom = W[i].rom; l.tr = W[i].tr; } }); W = p; }
-  else { const rows = v.split('\n'); W.forEach((l, i) => l[lyView] = (rows[i] || '').trim()); }
+  if (lyView === 't') { const p = parseLrc(v); p.forEach((l, i) => { if (W[i]) { l.rom = W[i].rom; l.tr = W[i].tr; l.tr3 = W[i].tr3; l.tr3Lang = W[i].tr3Lang; } }); W = p; }
+  else { const rows = v.split('\n'); W.forEach((l, i) => { l[lyView] = (rows[i] || '').trim(); if (lyView === 'tr3' && S.l3 && S.l3 !== 'off') l.tr3Lang = S.l3; }); }
 };
 const lyMsg = m => $('#ly_s').textContent = m;
 const setTapUI = on => {
@@ -1381,11 +1417,13 @@ $('#ly_res').onclick = e => {
 $('#ly_imp').onclick = () => $('#ly_file').click();
 $('#ly_file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; W = parseLrc(await f.text()); selI = 0; lyView = 't'; $('#ly_view').value = 't'; lyShow(); lyMsg('Imported. Check it, then Save.'); };
 $('#ly_auto').onclick = async () => {
-  lyCommit(); const b = $('#ly_auto'), view = lyView; b.disabled = true;
-  const { n, warn } = await fillSecondary(W, view, lyMsg).catch(e => { lyMsg('Failed: ' + e.message); return { n: 0 }; });
+  lyCommit(); const b = $('#ly_auto'), view = lyView;
+  if (view === 'tr3' && (!S.l3 || S.l3 === 'off')) return lyMsg('Pick a 3rd language in the main bar first (e.g. Indonesian).');
+  b.disabled = true;
+  const { n, warn } = await fillSecondary(W, view, lyMsg, S.l3 || 'en').catch(e => { lyMsg('Failed: ' + e.message); return { n: 0 }; });
   b.disabled = false; lyShow();
   if (warn) lyMsg(warn);
-  else if (n) lyMsg((view === 'rom' ? 'Romaji' : 'Translation') + ` filled for ${n} lines. Edit if needed, then Save.`);
+  else if (n) lyMsg((view === 'rom' ? 'Romaji' : view === 'tr3' ? '3rd language' : 'Translation') + ` filled for ${n} lines. Edit if needed, then Save.`);
 };
 $('#ly_clear').onclick = () => { if (confirm('Remove all lyrics of this song?')) { if (tapI >= 0) stopTap(true); W = []; selI = 0; lyShow(); } };
 const applyOff = () => { if (lyRT && lib[cur]?.id === lyId) lyRT.off = +$('#ly_off').value || 0; };
@@ -1493,12 +1531,13 @@ ly.onclose = async () => {
   t.lyr = W.length ? { lines: W, off: +$('#ly_off').value || 0, src: 'manual' } : null; t.lyTried = true;
   await saveMeta(); if (lib[cur]?.id === t.id) setLy(t);
   if (t.lyr && S.lmode && S.lmode !== 'off') $('#lmode').onchange();
+  if (t.lyr && S.l3 && S.l3 !== 'off') $('#l3').onchange();
 };
 
 // ---------- Look settings ----------
 $('#l_st').value = S.bstyle || 'classic';
 $('#l_st').onchange = () => { S.bstyle = $('#l_st').value; keep(); };
-[['l_n', 'bars', 64], ['l_bw', 'bwidth', 82], ['l_s', 'sens', 70], ['l_g', 'glow', 60]].forEach(([id, k, d]) => { $('#' + id).value = S[k] ?? d; $('#' + id).oninput = () => { S[k] = +$('#' + id).value; keep(); }; });
+[['l_n', 'bars', 64], ['l_bw', 'bwidth', 82], ['l_s', 'sens', 70], ['l_g', 'glow', 60], ['l_ls', 'lsize', 100]].forEach(([id, k, d]) => { $('#' + id).value = S[k] ?? d; $('#' + id).oninput = () => { S[k] = +$('#' + id).value; keep(); }; });
 $('#l_w').value = S.wm || ''; $('#l_w').oninput = () => { S.wm = $('#l_w').value; keep(); };
 $('#l_f').value = S.font || '';
 $('#l_f').onchange = () => { const v = $('#l_f').value; if (v === 'MyFont') return $('#l_ff').click(); S.font = v; keep(); useFont(v); };
@@ -1517,7 +1556,8 @@ if (S.disc === undefined) S.disc = S.info !== false;
 $('#disc').checked = S.disc !== false;
 $('#info').checked = S.info !== false;
 $('#vbg').checked = S.vidBg !== false;
-$('#lyr').checked = S.lyr !== false; $('#lmode').value = S.lmode || 'off'; $('#fade').checked = !!S.fade; $('#sort').value = S.sort || 'added';
+if (S.lmode === 'both') { S.lmode = 'rom'; if (!S.l3 || S.l3 === 'off') S.l3 = 'en'; }
+$('#lyr').checked = S.lyr !== false; $('#lmode').value = S.lmode || 'off'; $('#l3').value = S.l3 || 'off'; $('#fade').checked = !!S.fade; $('#sort').value = S.sort || 'added';
 useFont(S.font);
 setRatio();
 requestAnimationFrame(frame);
