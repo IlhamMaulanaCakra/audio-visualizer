@@ -46,8 +46,19 @@ dialog input[type=text],dialog input[type=file],dialog select{display:block;widt
 .it .m:hover{opacity:1}
 .it .m:disabled{opacity:.15;cursor:default}
 #pd{min-width:300px}
-#ly{width:min(580px,94vw)}
+#ly{width:min(620px,94vw)}
 #ly textarea{width:100%;min-height:220px;background:#0e0e12;border:1px solid #333;border-radius:6px;padding:8px;color:#eee;font:13px ui-monospace,Consolas,monospace}
+#ly_list{max-height:280px;overflow-y:auto;background:#0e0e12;border:1px solid #333;border-radius:6px;padding:4px;scroll-behavior:smooth}
+#ly_list[hidden]{display:none}
+.lyrow{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:5px;cursor:pointer;border:1px solid transparent}
+.lyrow:hover{background:#181822}
+.lyrow.sel{background:#232012;border-color:#ffe600}
+.lyrow.play{background:#191d28}
+.lyrow.sel.play{background:#262312;border-color:#ffe600}
+.lyrow .lt{font:12px ui-monospace,Consolas,monospace;color:#ffe600;min-width:62px;flex:none}
+.lyrow .lt.none{color:#555}
+.lyrow .lx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lyrow .ln{padding:2px 6px;font-size:12px;flex:none}
 #ly .row{margin:8px 0}
 #ly input[type=text],#ly input[type=number]{background:#0e0e12;border:1px solid #333;border-radius:6px;padding:6px 8px;color:#eee;margin:0}
 #ly_q{flex:1;min-width:0;display:block;width:auto}
@@ -119,7 +130,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
       <label><input type="checkbox" id="disc"> Disc</label>
       <label><input type="checkbox" id="info"> Info</label>
       <label title="Show video in the background (off = cover or theme background)"><input type="checkbox" id="vbg"> Video bg</label>
-      <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Second line under the lyrics (only one at a time)"><option value="off">2nd line: off</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><button id="lyb">Lyrics…</button>
+      <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Extra language lines under the lyrics"><option value="off">Extra lines: off</option><option value="rom">Romaji</option><option value="tr">English translation</option><option value="both">Romaji + English (3 lines)</option></select><button id="lyb">Lyrics…</button>
       <button id="edit">Edit</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button>
     </div>
     <div class="row">
@@ -175,10 +186,17 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <b id="ly_h" style="display:block;margin-bottom:8px"></b>
     <div class="row"><input type="text" id="ly_q" placeholder="artist title"><button type="button" id="ly_find">Find online</button><button type="button" id="ly_imp">Import .lrc / .txt</button></div>
     <div id="ly_res"></div>
-    <div class="row"><select id="ly_view"><option value="t">Lyrics (with times)</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><button type="button" id="ly_auto">Auto-fill this view</button><button type="button" id="ly_clear">Clear all</button></div>
+    <div class="row"><select id="ly_view"><option value="t">Lyrics (text)</option><option value="tap">Timing list (stamp &amp; nudge)</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><button type="button" id="ly_auto">Auto-fill this view</button><button type="button" id="ly_clear">Clear all</button></div>
     <textarea id="ly_t" spellcheck="false" placeholder="[00:12.50] First line&#10;[00:16.00] Second line&#10;&#10;Or paste plain lyrics (one line per row) and use Tap timing."></textarea>
+    <div id="ly_list" hidden></div>
     <div class="row">Offset <input type="number" id="ly_off" step="0.1" value="0"> s <button type="button" id="ly_m">−0.5</button><button type="button" id="ly_p">+0.5</button><small style="color:#888">+ = lyrics later</small><span class="sp"></span><button type="button" id="ly_even" title="Rough draft: spreads the lines evenly over the song">Spread evenly</button></div>
-    <div class="row"><button type="button" id="ly_tap">▶ Tap timing</button><button type="button" id="ly_stamp" disabled>Stamp next line (Enter)</button></div>
+    <div class="row">
+      <button type="button" id="ly_tap">▶ Tap timing</button>
+      <button type="button" id="ly_stamp" class="on" disabled>Stamp (Enter)</button>
+      <button type="button" id="ly_undo" disabled title="Undo last stamp and rewind 3s (Backspace)">↶ Undo</button>
+      <button type="button" id="ly_rw" disabled title="Rewind 3 seconds (←)">⏪ −3s</button>
+      <button type="button" id="ly_pp" disabled title="Pause / Resume while tapping (Space)">⏸</button>
+    </div>
     <small id="ly_s"></small>
     <div class="row"><span class="sp"></span><button type="button" id="ly_x">Cancel</button><button value="ok" class="on">Save</button></div>
   </form>
@@ -307,14 +325,14 @@ const keep = () => { try { localStorage.setItem('av', JSON.stringify(S)); } catc
 let lib = [], lists = [], view = S.view || 'all', cur = -1, shuffle = false, repeat = false, rec = null, cover = null;   // view = 'all' or a playlist id
 let pal = null, avatar = null, bgImg = null, bgVid = null, bgCache = null, lastDraw = 0, lastSave = 0, lastUI = 0, xs = 0, xe = 0, disc = 0, lastT = 0, bassAvg = 0, pulse = 0, agc = .8;   // drawing state
 let ac, an, gain, fadeG, dest, audioUrl = null, vidUrl = null, HAS_FFMPEG = false;
-let FD = new Uint8Array(1024), SM = new Float32Array(1024);   // FD = raw spectrum, SM = spectrum with instant attack + gentle decay
+let FD = new Uint8Array(2048), SM = new Float32Array(2048);   // FD = raw spectrum, SM = spectrum with instant attack + gentle decay
 
 // ---------- Audio graph (created on first play) ----------
 function initAudio() {
   if (!ac) {
     ac = new AudioContext({ latencyHint: 'playback' });      // bigger audio buffer = fewer crackles on phones
     const src = ac.createMediaElementSource(audio);
-    an = ac.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
+    an = ac.createAnalyser(); an.fftSize = 4096; an.smoothingTimeConstant = 0; an.minDecibels = -85; an.maxDecibels = -10;
     gain = ac.createGain(); gain.gain.value = $('#vol').value;
     dest = ac.createMediaStreamDestination();          // tapped for video export
     fadeG = ac.createGain();                           // only used for the export fade
@@ -781,12 +799,25 @@ $('#exp').onclick = async () => {
 };
 
 // ---------- Visualizer: ONE design for every song = background + spinning disc + title/artist + mirrored bars ----------
-function bands(n) {            // n log-spaced frequency bands, 0..1
+function bands(n) {            // n log-spaced frequency bands (35 Hz .. 14 kHz) with smooth interpolation on low bins
+  const sr = ac?.sampleRate || 44100, nyq = sr / 2, maxBin = SM.length - 1;
+  const fMin = 35, fMax = Math.min(14000, nyq * .9), ratio = fMax / fMin;
   const o = [];
   for (let i = 0; i < n; i++) {
-    const a = Math.floor(2 * Math.pow(150, i / n)), b = Math.max(a + 1, Math.floor(2 * Math.pow(150, (i + 1) / n)));
-    let s = 0; for (let k = a; k < b; k++) s += SM[k];
-    o.push(Math.min(1, s / (b - a) / 255 * (1 + 0.5 * i / n)));
+    const f0 = fMin * Math.pow(ratio, i / n), f1 = fMin * Math.pow(ratio, (i + 1) / n);
+    const b0 = Math.min(maxBin, f0 / nyq * maxBin), b1 = Math.min(maxBin, f1 / nyq * maxBin);
+    let v;
+    if (b1 - b0 < 1) {         // low frequencies: linearly interpolate between adjacent bins (no duplicated bass bars)
+      const mid = (b0 + b1) * .5, lo = Math.floor(mid), hi = Math.min(maxBin, lo + 1), t = mid - lo;
+      v = SM[lo] * (1 - t) + SM[hi] * t;
+    } else {                   // mid/high frequencies: blend average + peak so snares, vocals and hi-hats sparkle
+      const a = Math.floor(b0), b = Math.min(maxBin, Math.ceil(b1));
+      let sum = 0, pk = 0, cnt = 0;
+      for (let k = a; k <= b; k++) { sum += SM[k]; if (SM[k] > pk) pk = SM[k]; cnt++; }
+      v = (sum / Math.max(1, cnt)) * .65 + pk * .35;
+    }
+    const raw = Math.max(0, v / 255 - .04) / .96;
+    o.push(raw * (.92 + .43 * Math.pow(i / n, .85)));
   }
   return o;
 }
@@ -807,9 +838,9 @@ function layout(w, h) {          // where everything sits. Wide: disc left, bars
   const isz = wide || tall ? Math.min(.11 * h, .12 * w) : Math.min(.1 * h, .12 * w);
   const L = { u, w, h, wide, isz, lx, ly: wide ? .82 * h : tall ? .865 * h : .85 * h, tx: lx + isz + (wide ? .02 : .03) * w };
   L.iy = L.ly + (wide ? .015 : tall ? .018 : .012) * h;
-  if (wide) Object.assign(L, showDisc ? { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by: .60 * h, bh: .32 * h } : { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .06 * w, bw: .88 * w, by: .60 * h, bh: .36 * h });
-  else { const R = Math.min(.26 * w, .17 * h), dy = .07 * h + R, by = (tall ? .70 : .66) * h; Object.assign(L, { R, dx: w / 2, dy, bx: .06 * w, bw: .88 * w, by, bh: Math.min(.26 * h, by - (dy + R * 1.2) - .02 * h) }); }
-  L.sy0 = L.by + L.bh * .3 + L.u * 1.6; L.sy1 = L.ly - L.u * 1.2;       // lyrics strip: room for one sentence (+ a small second line), right under the bars
+  if (wide) Object.assign(L, showDisc ? { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by: .62 * h, bh: .44 * h } : { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .06 * w, bw: .88 * w, by: .62 * h, bh: .48 * h });
+  else { const R = Math.min(.26 * w, .17 * h), dy = .07 * h + R, by = (tall ? .70 : .66) * h; Object.assign(L, { R, dx: w / 2, dy, bx: .06 * w, bw: .88 * w, by, bh: Math.min(.32 * h, by - (dy + R * 1.15) - .02 * h) }); }
+  L.sy0 = L.by + Math.min(L.bh * .22, .085 * h) + L.u * 1.4; L.sy1 = L.ly - L.u * 1.2;       // lyrics strip: room for 1-3 lines right under the bars
   L.lcx = wide && showDisc ? L.bx + L.bw / 2 : w / 2; L.lmax = wide && showDisc ? L.bw * .98 : w * .9;
   return L;
 }
@@ -825,10 +856,10 @@ function drawBars(g, L, th, light) {   // horizontal bar styles: classic, pill, 
   const style = S.bstyle || 'classic', n = S.bars || 64, raw = bands(n);
   const v = style === 'pill' || style === 'wave' || style === 'dots' ? raw.map((x, i) => (raw[i - 1] ?? x) * .15 + x * .7 + (raw[i + 1] ?? x) * .15) : raw;
   let mx = 0; for (const x of v) mx = Math.max(mx, x);
-  agc = Math.max(.5, mx > agc ? mx : agc * .996);                  // auto-gain so loud and quiet songs both fill the bars
-  const sens = (S.sens ?? 70) / 100, glow = (S.glow ?? 60) / 100, bwRatio = (S.bwidth ?? 82) / 100;
+  agc = Math.max(.45, mx > agc ? agc + (mx - agc) * .25 : agc * .995);   // smooth auto-gain so loud & quiet songs both stay lively
+  const sens = (S.sens ?? 70) / 70, glow = (S.glow ?? 60) / 100, bwRatio = (S.bwidth ?? 82) / 100;
   const slot = L.bw / n, w = Math.max(2, slot * bwRatio), x0 = L.bx + (slot - w) / 2;
-  const norm = v.map(x => Math.min(1, Math.pow(x / agc, 1.4) * sens));
+  const norm = v.map(x => Math.tanh(Math.pow(x / agc, 1.8) * sens * 1.35));   // dynamic contrast + soft ceiling (no flat brick-wall clipping)
   const baseH = Math.max(2, L.u * .25);
   if (PK.length < n) PK = new Float32Array(n);
   for (let i = 0; i < n; i++) PK[i] = Math.max(norm[i], PK[i] - .012);
@@ -1012,7 +1043,7 @@ function frame(now) {
   const light = MOBILE || q.h <= 480;
   const t = lib[cur], th = themeFor(t), w = cv.width, h = cv.height, L = layout(w, h);
   if (an) { an.getByteFrequencyData(FD); for (let i = 0; i < SM.length; i++) SM[i] = Math.max(FD[i], SM[i] * th.smooth); }
-  let b0 = 0; for (let i = 1; i < 9; i++) b0 += FD[i]; b0 /= 8 * 255;
+  let b0 = 0; for (let i = 2; i < 18; i++) b0 += FD[i]; b0 /= 16 * 255;
   bassAvg += (b0 - bassAvg) * .04;                                   // kick = bass above its recent average
   pulse = Math.max(pulse * .9, Math.min(1, Math.max(0, b0 - bassAvg) * 6));
   if (!audio.paused) disc += Math.min(.1, (now - lastT) / 1000) * (.8 + pulse * 1.5);   // disc spins while playing, kicks speed it up
@@ -1077,26 +1108,38 @@ function setLy(t) {              // runtime copy for drawing: sorted timed lines
   }) };
 }
 const lyAt = at => { const A = lyRT.L; let lo = 0, hi = A.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (A[m].t <= at) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
-function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed sentence, smoothly filling with highlight color as it plays
+function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed sentence, smoothly filling with highlight color as it plays; supports 2nd & 3rd language lines
   if (!l.text || alpha <= 0) return;
-  const F = FONT(), sec = S.lmode === 'rom' ? l.rom : S.lmode === 'tr' ? l.tr : '', y = L.sy0 + (sec ? fs * 1.05 : H * .5 + fs * .32) + dy;
+  const F = FONT();
+  const sec = S.lmode === 'rom' || S.lmode === 'both' ? (l.rom || '') : S.lmode === 'tr' ? (l.tr || '') : '';
+  const thr = S.lmode === 'both' ? (l.tr || '') : '';
+  const has3 = !!(sec && thr), has2 = !!(sec || thr);
+  const f1 = has3 ? Math.min(fs, H / 2.65) : fs;
+  const y = L.sy0 + (has3 ? f1 * .95 : has2 ? f1 * 1.05 : H * .5 + f1 * .32) + dy;
   g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   if (!light) { g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = L.u * .8; }
-  g.font = `700 ${fs}px ${F}`;
+  g.font = `700 ${f1}px ${F}`;
   let ws = l.toks.map(x => g.measureText(x).width), sw = l.sep ? g.measureText(' ').width : 0, tot = ws.reduce((a, b) => a + b, 0) + sw * (ws.length - 1);
   const k = tot > L.lmax ? L.lmax / tot : 1;
-  if (k < 1) { g.font = `700 ${fs * k}px ${F}`; ws = ws.map(x => x * k); sw *= k; tot *= k; }
-  let x = L.lcx - tot / 2; const fh = fs * k;
+  if (k < 1) { g.font = `700 ${f1 * k}px ${F}`; ws = ws.map(x => x * k); sw *= k; tot *= k; }
+  let x = L.lcx - tot / 2; const fh = f1 * k;
   l.toks.forEach((tk, j) => {
     const f = Math.max(0, Math.min(1, (at - l.t0[j]) / Math.max(.05, l.t1[j] - l.t0[j])));
     g.fillStyle = f >= 1 ? th.c[0] : 'rgba(255,255,255,.62)'; g.fillText(tk, x, y);
     if (f > 0 && f < 1) { g.save(); g.beginPath(); g.rect(x, y - fh * 1.1, ws[j] * f, fh * 1.5); g.clip(); g.fillStyle = th.c[0]; g.fillText(tk, x, y); g.restore(); }
     x += ws[j] + sw;
   });
-  if (sec) {
-    let f2 = fs * .6; g.font = `500 ${f2}px ${F}`; const w2 = g.measureText(sec).width;
-    if (w2 > L.lmax) { f2 *= L.lmax / w2; g.font = `500 ${f2}px ${F}`; }
-    g.fillStyle = 'rgba(255,255,255,.82)'; g.textAlign = 'center'; g.fillText(sec, L.lcx, y + fs * .78);
+  const drawSub = (txt, size, yy, col) => {
+    if (!txt) return;
+    let ff = size; g.font = `500 ${ff}px ${F}`; const ww = g.measureText(txt).width;
+    if (ww > L.lmax) { ff *= L.lmax / ww; g.font = `500 ${ff}px ${F}`; }
+    g.fillStyle = col; g.textAlign = 'center'; g.fillText(txt, L.lcx, yy);
+  };
+  if (has3) {
+    drawSub(sec, f1 * .56, y + f1 * .68, 'rgba(255,255,255,.86)');
+    drawSub(thr, f1 * .54, y + f1 * 1.32, 'rgba(255,255,255,.72)');
+  } else if (has2) {
+    drawSub(sec || thr, f1 * .6, y + f1 * .78, 'rgba(255,255,255,.82)');
   }
   g.restore();
 }
@@ -1198,7 +1241,12 @@ function tokensToRomaji(toks) {
   });
   return part.join(' ').replace(/\s+([,.!?、。！？])/g, '$1').replace(/\s+/g, ' ').trim();
 }
-async function fillSecondary(lines, mode, st) {   // fills romaji ('rom') or English translation ('tr') for lines that have none; returns { n, warn }
+async function fillSecondary(lines, mode, st) {   // fills romaji ('rom'), English translation ('tr'), or both ('both'); returns { n, warn }
+  if (mode === 'both') {
+    const r1 = await fillSecondary(lines, 'rom', st);
+    const r2 = await fillSecondary(lines, 'tr', st);
+    return { n: r1.n + r2.n, warn: r1.warn || r2.warn };
+  }
   if (mode === 'rom') {
     const need = lines.filter(l => l.text && (!l.rom || KANJI.test(l.rom)) && JP.test(l.text));
     if (!need.length) return { n: 0 };
@@ -1233,9 +1281,9 @@ $('#lmode').onchange = async () => {
   S.lmode = $('#lmode').value; keep();
   const t = lib[cur], mode = S.lmode; if (!t?.lyr || mode === 'off') return;
   const { n, warn } = await fillSecondary(t.lyr.lines, mode, say).catch(e => { say('Failed: ' + e.message); return { n: 0 }; });
-  if (n) { await saveMeta(); if (lib[cur]?.id === t.id) setLy(t); say(warn || (mode === 'rom' ? `Romaji added to ${n} lines. You can fix it in Lyrics…` : `Translated ${n} lines. You can fix it in Lyrics…`)); }
+  if (n) { await saveMeta(); if (lib[cur]?.id === t.id) setLy(t); say(warn || (mode === 'rom' ? `Romaji added to ${n} lines. You can fix it in Lyrics…` : mode === 'both' ? `Romaji & English ready. You can fix them in Lyrics…` : `Translated ${n} lines. You can fix it in Lyrics…`)); }
   else if (warn) say(warn);
-  else if (mode === 'tr' && t.lyr.lines.some(l => /[^\x00-\x7f]/.test(l.text) && !l.tr)) say('Translation service did not answer (free daily limit?). Try again later or type it in Lyrics…');
+  else if ((mode === 'tr' || mode === 'both') && t.lyr.lines.some(l => /[^\x00-\x7f]/.test(l.text) && !l.tr)) say('Translation service did not answer (free daily limit?). Try again later or type it in Lyrics…');
 };
 $('#lyr').onchange = () => { S.lyr = $('#lyr').checked; keep(); };
 
@@ -1261,21 +1309,62 @@ async function autoLyrics(t) {   // after import: take the best match only when 
 }
 
 // ---- lyrics window ----
-const ly = $('#ly'); let W = [], lyView = 't', tapI = -1, lyId, lyList = [];
-const lyShow = () => { $('#ly_t').value = lyView === 't' ? lrcOf(W) : W.map(l => l[lyView] || '').join('\n'); $('#ly_auto').disabled = lyView === 't'; };
+const ly = $('#ly'); let W = [], lyView = 't', tapI = -1, selI = 0, lyId, lyList = [], lyFollowI = -1;
+function renderLyList(scrollTo = -1) {
+  const box = $('#ly_list');
+  if (!W.length) { box.innerHTML = '<div style="padding:14px;color:#777;text-align:center">No lyrics yet. Switch to "Lyrics (text)" to paste, or use Find online / Import.</div>'; return; }
+  const active = tapI >= 0 ? tapI : selI;
+  box.innerHTML = W.map((l, i) =>
+    `<div class="lyrow${i === active ? ' sel' : ''}${i === lyFollowI ? ' play' : ''}" data-i="${i}">` +
+    `<span class="lt${l.t == null ? ' none' : ''}">${l.t == null ? '--:--.--' : stampOf(l.t)}</span>` +
+    `<span class="lx">${esc(l.text)}</span>` +
+    `<button type="button" class="ln" data-n="-0.1" title="0.1s earlier">−.1</button>` +
+    `<button type="button" class="ln" data-n="0.1" title="0.1s later">+.1</button></div>`
+  ).join('');
+  if (scrollTo >= 0) {
+    const row = box.querySelector(`.lyrow[data-i="${scrollTo}"]`);
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+const lyShow = (scrollTo = -1) => {
+  const isList = lyView === 'tap';
+  $('#ly_t').hidden = isList; $('#ly_list').hidden = !isList;
+  $('#ly_auto').disabled = lyView === 't' || isList;
+  if (isList) renderLyList(scrollTo);
+  else $('#ly_t').value = lyView === 't' ? lrcOf(W) : W.map(l => l[lyView] || '').join('\n');
+};
 const lyCommit = () => {
+  if (lyView === 'tap') return;
   const v = $('#ly_t').value;
   if (lyView === 't') { const p = parseLrc(v); p.forEach((l, i) => { if (W[i]) { l.rom = W[i].rom; l.tr = W[i].tr; } }); W = p; }
   else { const rows = v.split('\n'); W.forEach((l, i) => l[lyView] = (rows[i] || '').trim()); }
 };
 const lyMsg = m => $('#ly_s').textContent = m;
+const setTapUI = on => {
+  $('#ly_tap').textContent = on ? '■ Stop' : '▶ Tap timing';
+  $('#ly_tap').classList.toggle('act', on);
+  $('#ly_stamp').disabled = $('#ly_undo').disabled = $('#ly_rw').disabled = $('#ly_pp').disabled = !on;
+  if (on) $('#ly_pp').textContent = audio.paused ? '▶' : '⏸';
+};
+function stopTap(pause = true) {
+  tapI = -1;
+  if (pause) audio.pause();
+  setTapUI(false);
+  if (lyView === 'tap') renderLyList();
+}
 $('#lyb').onclick = () => {
   const t = lib[cur]; if (!t) return alert('Pick a track first.');
   lyId = t.id; W = JSON.parse(JSON.stringify(t.lyr?.lines || [])); lyView = 't'; $('#ly_view').value = 't';
-  $('#ly_off').value = t.lyr?.off || 0; $('#ly_q').value = ((t.artist || '') + ' ' + t.title).trim(); $('#ly_res').innerHTML = ''; lyMsg(''); tapI = -1;
+  $('#ly_off').value = t.lyr?.off || 0; $('#ly_q').value = ((t.artist || '') + ' ' + t.title).trim(); $('#ly_res').innerHTML = ''; lyMsg('');
+  tapI = -1; selI = 0; lyFollowI = -1; setTapUI(false);
   $('#ly_h').textContent = 'Lyrics: ' + t.title; lyShow(); ly.returnValue = ''; ly.showModal();
 };
-$('#ly_view').onchange = () => { const nv = $('#ly_view').value; lyCommit(); lyView = nv; lyShow(); };
+$('#ly_view').onchange = () => {
+  const nv = $('#ly_view').value;
+  if (tapI >= 0 && nv !== 'tap') stopTap(true);
+  lyCommit(); lyView = nv; selI = Math.min(selI, Math.max(0, W.length - 1));
+  lyShow(nv === 'tap' ? selI : -1);
+};
 $('#ly_find').onclick = async () => {
   const q = $('#ly_q').value.trim(); if (!q) return;
   $('#ly_res').textContent = 'Searching…';
@@ -1286,11 +1375,11 @@ $('#ly_find').onclick = async () => {
 };
 $('#ly_res').onclick = e => {
   const b = e.target.closest('.lr'); if (!b) return;
-  const x = lyList[+b.dataset.i]; W = parseLrc(x.syncedLyrics || x.plainLyrics || ''); lyView = 't'; $('#ly_view').value = 't'; lyShow(); $('#ly_res').innerHTML = '';
+  const x = lyList[+b.dataset.i]; W = parseLrc(x.syncedLyrics || x.plainLyrics || ''); selI = 0; lyView = 't'; $('#ly_view').value = 't'; lyShow(); $('#ly_res').innerHTML = '';
   lyMsg(x.syncedLyrics ? 'Loaded. Check it, then Save.' : 'Loaded without timing. Use Tap timing (or Spread evenly), then Save.');
 };
 $('#ly_imp').onclick = () => $('#ly_file').click();
-$('#ly_file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; W = parseLrc(await f.text()); lyView = 't'; $('#ly_view').value = 't'; lyShow(); lyMsg('Imported. Check it, then Save.'); };
+$('#ly_file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; W = parseLrc(await f.text()); selI = 0; lyView = 't'; $('#ly_view').value = 't'; lyShow(); lyMsg('Imported. Check it, then Save.'); };
 $('#ly_auto').onclick = async () => {
   lyCommit(); const b = $('#ly_auto'), view = lyView; b.disabled = true;
   const { n, warn } = await fillSecondary(W, view, lyMsg).catch(e => { lyMsg('Failed: ' + e.message); return { n: 0 }; });
@@ -1298,34 +1387,106 @@ $('#ly_auto').onclick = async () => {
   if (warn) lyMsg(warn);
   else if (n) lyMsg((view === 'rom' ? 'Romaji' : 'Translation') + ` filled for ${n} lines. Edit if needed, then Save.`);
 };
-$('#ly_clear').onclick = () => { if (confirm('Remove all lyrics of this song?')) { W = []; lyShow(); } };
+$('#ly_clear').onclick = () => { if (confirm('Remove all lyrics of this song?')) { if (tapI >= 0) stopTap(true); W = []; selI = 0; lyShow(); } };
 const applyOff = () => { if (lyRT && lib[cur]?.id === lyId) lyRT.off = +$('#ly_off').value || 0; };
 $('#ly_off').oninput = applyOff;
 $('#ly_m').onclick = () => { $('#ly_off').value = (+$('#ly_off').value - .5).toFixed(1); applyOff(); };
 $('#ly_p').onclick = () => { $('#ly_off').value = (+$('#ly_off').value + .5).toFixed(1); applyOff(); };
 $('#ly_even').onclick = () => {
-  lyView = 't'; $('#ly_view').value = 't'; lyCommit(); const d = audio.duration, n = W.length;
+  lyCommit(); const d = audio.duration, n = W.length;
   if (!n || !isFinite(d)) return lyMsg('Add lyrics first.');
-  W.forEach((l, i) => l.t = +(i * d / (n + 1) + .5).toFixed(2)); lyShow(); lyMsg('Rough draft only. Fine-tune with Tap timing or by editing the times.');
+  W.forEach((l, i) => l.t = +(i * d / (n + 1) + .5).toFixed(2)); lyShow(); lyMsg('Rough draft only. Fine-tune in Timing list or with Tap timing.');
 };
-const tapMsg = () => lyMsg(tapI < W.length ? `Press Stamp (or Enter) when this line starts: "${W[tapI].text}" (${tapI + 1}/${W.length})` : 'All lines timed. Save to keep it.');
+const tapMsg = () => lyMsg(tapI < W.length ? `Line ${tapI + 1}/${W.length}: "${W[tapI].text}" — Enter: stamp · Bksp: undo · Space: pause` : 'All lines timed. Save to keep it.');
 function stampNext() {
   if (tapI < 0 || tapI >= W.length) return;
   W[tapI].t = Math.max(0, +(audio.currentTime - (+$('#ly_off').value || 0) - .12).toFixed(2));    // .12 s = typical reaction time
-  tapI++; lyShow(); if (tapI >= W.length) { $('#ly_tap').click(); lyMsg('All lines timed. Save to keep it.'); } else tapMsg();
+  tapI++; selI = Math.min(tapI, W.length - 1);
+  if (tapI >= W.length) { renderLyList(W.length - 1); stopTap(true); lyMsg('All lines timed. Check them, then Save.'); }
+  else { renderLyList(tapI); tapMsg(); }
 }
+function undoStamp() {
+  if (tapI < 0) return;
+  if (tapI > 0) tapI--;
+  selI = tapI;
+  const prevT = tapI > 0 && W[tapI - 1].t != null ? W[tapI - 1].t : null;
+  audio.currentTime = Math.max(0, prevT != null ? Math.min(audio.currentTime - 2, prevT) : audio.currentTime - 3);
+  renderLyList(tapI); tapMsg();
+}
+$('#ly_list').onclick = async e => {
+  const row = e.target.closest('.lyrow'); if (!row) return;
+  const i = +row.dataset.i, btn = e.target.closest('.ln');
+  if (btn) {
+    const delta = +btn.dataset.n;
+    if (W[i].t == null) W[i].t = Math.max(0, +(audio.currentTime - (+$('#ly_off').value || 0)).toFixed(2));
+    else W[i].t = Math.max(0, +(W[i].t + delta).toFixed(2));
+    selI = i; renderLyList(i);
+    lyMsg(`Line ${i + 1} set to ${stampOf(W[i].t)}.`);
+    return;
+  }
+  selI = i;
+  if (tapI >= 0) {
+    tapI = i;
+    if (W[i].t != null) audio.currentTime = Math.max(0, W[i].t - 1.5);
+    else if (i > 0 && W[i - 1].t != null) audio.currentTime = Math.max(0, W[i - 1].t);
+    renderLyList(tapI); tapMsg();
+  } else {
+    if (W[i].t != null) { await initAudio(); audio.currentTime = Math.max(0, W[i].t + (+$('#ly_off').value || 0)); }
+    renderLyList(i);
+    lyMsg(`Selected line ${i + 1}/${W.length}. Click "▶ Tap timing" to stamp from here.`);
+  }
+};
 $('#ly_tap').onclick = async () => {
-  if (tapI >= 0) { tapI = -1; audio.pause(); $('#ly_tap').textContent = '▶ Tap timing'; $('#ly_stamp').disabled = true; return; }
-  lyView = 't'; $('#ly_view').value = 't'; lyCommit();
+  if (tapI >= 0) return stopTap(true);
+  lyCommit();
   if (!W.length) return lyMsg('Add or find lyrics first.');
-  tapI = 0; await initAudio(); audio.currentTime = 0; audio.play();
-  $('#ly_tap').textContent = '■ Stop'; $('#ly_stamp').disabled = false; tapMsg();
+  lyView = 'tap'; $('#ly_view').value = 'tap';
+  tapI = Math.max(0, Math.min(selI, W.length - 1));
+  await initAudio();
+  if (tapI === 0) audio.currentTime = 0;
+  else {
+    const anchor = W[tapI - 1]?.t ?? W[tapI]?.t;
+    if (anchor != null) audio.currentTime = Math.max(0, anchor - 1.5);
+  }
+  audio.play();
+  setTapUI(true); lyShow(tapI); tapMsg();
 };
 $('#ly_stamp').onclick = stampNext;
-ly.addEventListener('keydown', e => { if (tapI >= 0 && e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); stampNext(); } });
+$('#ly_undo').onclick = undoStamp;
+$('#ly_rw').onclick = () => { audio.currentTime = Math.max(0, audio.currentTime - 3); };
+$('#ly_pp').onclick = () => {
+  if (audio.paused) audio.play().catch(() => {});
+  else audio.pause();
+  $('#ly_pp').textContent = audio.paused ? '▶' : '⏸';
+};
+audio.addEventListener('play', () => { if (tapI >= 0) $('#ly_pp').textContent = '⏸'; });
+audio.addEventListener('pause', () => { if (tapI >= 0) $('#ly_pp').textContent = '▶'; });
+audio.addEventListener('timeupdate', () => {
+  if (!ly.open || lyView !== 'tap' || tapI >= 0 || !W.length) return;
+  const at = audio.currentTime - (+$('#ly_off').value || 0);
+  let curI = -1;
+  for (let i = 0; i < W.length; i++) if (W[i].t != null && W[i].t <= at) curI = i;
+  if (curI !== lyFollowI) {
+    lyFollowI = curI;
+    const box = $('#ly_list');
+    box.querySelector('.lyrow.play')?.classList.remove('play');
+    if (curI >= 0) {
+      const row = box.querySelector(`.lyrow[data-i="${curI}"]`);
+      if (row) { row.classList.add('play'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    }
+  }
+});
+ly.addEventListener('keydown', e => {
+  if (tapI < 0 || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); stampNext(); }
+  else if (e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); undoStamp(); }
+  else if (e.key === ' ') { e.preventDefault(); e.stopPropagation(); $('#ly_pp').click(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); $('#ly_rw').click(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 3); }
+});
 $('#ly_x').onclick = () => ly.close();
 ly.onclose = async () => {
-  tapI = -1; $('#ly_tap').textContent = '▶ Tap timing'; $('#ly_stamp').disabled = true;
+  if (tapI >= 0) stopTap(ly.returnValue !== 'ok');
   const t = lib.find(x => x.id === lyId); if (!t) return;
   if (ly.returnValue !== 'ok') { if (lib[cur]?.id === t.id) setLy(t); return; }         // cancelled: bring the saved offset back
   lyCommit();
