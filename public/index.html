@@ -1099,18 +1099,22 @@ function parseLrc(txt) {         // LRC text -> [{ t seconds|null, text }]; stri
     const st = []; let m;
     while ((m = x.match(/^\[(\d+):(\d+(?:[.:]\d+)?)\]\s*/))) { st.push(+m[1] * 60 + +m[2].replace(':', '.')); x = x.slice(m[0].length); }
     x = x.replace(/<\d+:\d+(?:\.\d+)?>/g, '').replace(/\s+/g, ' ').trim();
-    if (!st.length) out.push({ t: null, text: x }); else st.forEach(t => out.push({ t, text: x }));
+    if (!st.length) { if (x) out.push({ t: null, text: x }); }
+    else st.forEach(t => out.push({ t, text: x }));          // blank timed lines (e.g. [01:20.00]) clear the previous line on cue
   }
   return out;
 }
 let lyRT = null, lyI = -2, lyP = -1, lyT0 = 0;
-function setLy(t) {              // runtime copy for drawing: sorted timed lines, end times, smooth token timings across each line
+function setLy(t) {              // runtime copy for drawing: sorted timed lines, display end, and smooth sweep timings
   lyI = -2; lyP = -1;
   const lines = (t?.lyr?.lines || []).filter(l => l.t != null).sort((a, b) => a.t - b.t);
   lyRT = !lines.length ? null : { off: t.lyr.off || 0, L: lines.map((l, i) => {
-    const gap = lines[i + 1] ? lines[i + 1].t - l.t : 6, chars = [...l.text].length, end = l.t + Math.min(gap, Math.max(3, chars * .5));
+    const gap = lines[i + 1] ? lines[i + 1].t - l.t : 8, chars = [...l.text].length;
+    // Stay visible until the next line arrives (for gaps <= 12s) so held notes never fade out early; only auto-fade during long instrumentals
+    const end = l.t + (gap <= 12 ? gap : Math.min(12, Math.max(6, chars * .5 + 3)));
+    const span = gap <= 10 ? gap * .85 : Math.min(8, Math.max(3.5, chars * .5));
     const sp = /\s/.test(l.text), toks = sp ? l.text.split(/\s+/) : Array.from(l.text), t0 = [], t1 = [];
-    const wt = toks.map(x => [...x].length + .5), tot = wt.reduce((a, b) => a + b, 0), span = (end - l.t) * .9;
+    const wt = toks.map(x => [...x].length + .5), tot = wt.reduce((a, b) => a + b, 0) || 1;
     let c = l.t; wt.forEach(x => { t0.push(c); c += span * x / tot; t1.push(c); });
     return { t: l.t, end, text: l.text, rom: l.rom, tr: l.tr, tr3: l.tr3, toks, sep: sp ? ' ' : '', t0, t1 };
   }) };
