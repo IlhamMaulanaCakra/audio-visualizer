@@ -1279,7 +1279,7 @@ async function fillSecondary(lines, mode, st, toLang = 'en') {   // fills romaji
   for (const l of need) {
     const src = lang(l);
     if (src === target) { l[field] = l.text; if (mode === 'tr3') l.tr3Lang = target; continue; }
-    if (!curB || curB.src !== src || curB.len + l.text.length + 1 > 380 || curB.items.length >= 10) {
+    if (!curB || curB.src !== src || curB.len + l.text.length + 1 > 900 || curB.items.length >= 20) {
       curB = { src, items: [], len: 0 }; batches.push(curB);
     }
     curB.items.push(l); curB.len += l.text.length + 1;
