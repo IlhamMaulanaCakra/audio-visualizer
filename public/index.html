@@ -27,12 +27,21 @@ aside header button{width:100%}
 .it small{color:#888}
 .it .x{background:none;border:0;opacity:.4;padding:2px 6px}
 .it .x:hover{opacity:1}
-main{display:flex;flex-direction:column;min-width:0;min-height:0}
-#stage{flex:1;min-height:0;background:#000;display:flex}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto}
+#stage{flex:1 0 220px;min-height:0;background:#000;display:flex}
 #cv{width:100%;height:100%;object-fit:contain}
 #bar{padding:10px 14px;display:flex;flex-direction:column;gap:8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#seek{flex:1;min-width:120px}
+#seekw{position:relative;flex:1;min-width:120px;display:flex;align-items:center}
+#seek{width:100%;min-width:0;position:relative;z-index:1}
+#seekr{position:absolute;left:0;width:0;height:6px;background:rgba(255,230,0,.45);border-radius:3px;pointer-events:none;z-index:0}
+#drop{position:fixed;inset:0;background:rgba(10,10,16,.84);border:3px dashed #ffe600;display:none;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#ffe600;z-index:999;pointer-events:none}
+#drop.on{display:flex}
+.eprev{display:none;max-width:100%;max-height:76px;border-radius:6px;margin:4px 0 8px;border:1px solid #333;object-fit:cover}
+.eprev.on{display:block}
+.kbd{display:inline-block;background:#0e0e12;border:1px solid #444;border-radius:4px;padding:1px 6px;font:12px ui-monospace,Consolas,monospace;color:#ffe600}
+#help table{width:100%;border-collapse:collapse;margin-bottom:12px}
+#help td{padding:4px 6px;border-bottom:1px solid #262630}
 .sp{flex:1}
 dialog{background:#17171d;color:#eee;border:1px solid #333;border-radius:10px;padding:18px;min-width:320px;max-height:90vh;overflow:auto}
 dialog::backdrop{background:#0009}
@@ -94,11 +103,12 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
   #list{flex:none;max-height:50vh;overflow-y:auto}
   #bar{padding:10px}
   .row{gap:6px}
-  #seek{min-width:100px}
+  #seekw{min-width:100px}
   .sp{display:none}
   .it{padding:10px 12px}
   button,select{padding:8px 10px}
-  dialog{min-width:0;width:min(420px,92vw)}
+  .it .x,.it .m,.lyrow .ln,.tb{padding:7px 10px}
+  dialog,#pd{min-width:0;width:min(420px,92vw)}
 }
 </style>
 </head>
@@ -109,7 +119,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <div id="plbar"><select id="pl" title="Playlist"></select><button id="pl_new" title="New playlist">＋</button><button id="pl_ren" title="Rename playlist">✎</button><button id="pl_del" title="Delete playlist">🗑</button></div>
     <div class="row2"><input id="sf" type="search" placeholder="Search songs…"><select id="sort" title="Sort (all songs view)"><option value="added">Added</option><option value="title">Title</option><option value="artist">Artist</option><option value="bpm">BPM</option></select></div>
     <div class="row2"><button id="bk" title="Save your whole library to one file">Backup</button><button id="rs" title="Load a backup file">Restore</button></div>
-    <div id="msg"></div>
+    <div id="msg" aria-live="polite"></div>
   </header>
   <div id="list"></div>
 </aside>
@@ -117,11 +127,11 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
 <main>
   <div id="stage"><canvas id="cv"></canvas></div>
   <div id="bar">
-    <div class="row"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="1" step="0.1" value="0"><span id="dur">0:00</span></div>
+    <div class="row"><span id="cur">0:00</span><div id="seekw"><div id="seekr"></div><input id="seek" type="range" min="0" max="1" step="0.1" value="0"></div><span id="dur">0:00</span></div>
     <div class="row">
-      <button id="prev">⏮</button><button id="pp">▶</button><button id="next">⏭</button>
+      <button id="prev" aria-label="Previous track" title="Previous (P)">⏮</button><button id="pp" aria-label="Play or pause" title="Play / Pause (Space)">▶</button><button id="next" aria-label="Next track" title="Next (N)">⏭</button>
       <button id="shuf">Shuffle</button><button id="rep">Repeat</button>
-      <input id="vol" type="range" min="0" max="1" step="0.01" style="width:84px" title="Volume">
+      <button id="mute" aria-label="Mute or unmute" title="Mute (M)">🔊</button><input id="vol" type="range" min="0" max="1" step="0.01" style="width:84px" title="Volume" aria-label="Volume">
       <label title="Background blur (saved per song)" style="display:flex;align-items:center;gap:5px">Blur <input id="blur" type="range" min="0" max="100" value="45" style="width:76px"></label>
       <label title="Background dark overlay (lower = brighter video, saved per song)" style="display:flex;align-items:center;gap:5px">Dim <input id="dim" type="range" min="0" max="85" value="52" style="width:76px"></label>
       <span class="sp"></span>
@@ -135,14 +145,15 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
       <label title="Show video in the background (off = cover or theme background)"><input type="checkbox" id="vbg"> Video bg</label>
       <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Second line under the lyrics"><option value="off">2nd line: off</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><select id="l3" title="Third language line under the lyrics"><option value="off">3rd line: off</option><option value="id">3rd: Indonesian</option><option value="en">3rd: English</option><option value="ja">3rd: Japanese</option><option value="ko">3rd: Korean</option><option value="zh-CN">3rd: Chinese</option><option value="ms">3rd: Malay</option><option value="es">3rd: Spanish</option><option value="fr">3rd: French</option><option value="de">3rd: German</option><option value="th">3rd: Thai</option><option value="vi">3rd: Vietnamese</option><option value="tl">3rd: Filipino</option><option value="ar">3rd: Arabic</option><option value="ru">3rd: Russian</option></select><button id="lyb">Lyrics…</button>
       <span class="sp"></span>
-      <button id="edit">Edit</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button>
+      <button id="edit">Edit</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button><button id="helpb" title="Keyboard shortcuts (?)">?</button>
     </div>
     <div class="row">
       <span title="Export only a section of the song. Leave empty for the whole song. Format m:ss">Export from</span><input class="tin" id="xs" placeholder="0:00"><button class="tb" id="xs_set" title="Use the current time">⏺</button>
       <span>to</span><input class="tin" id="xe" placeholder="end"><button class="tb" id="xe_set" title="Use the current time">⏺</button>
+      <button class="tb" id="x_clr" title="Clear export range">✕</button>
       <label><input type="checkbox" id="fade"> Fade in/out</label>
     </div>
-    <div id="st"></div>
+    <div id="st" aria-live="polite"></div>
     <details id="look"><summary>Look (bars, font, watermark)</summary>
       <div class="row">
         <label>Style <select id="l_st"><option value="classic">Classic</option><option value="pill">Rounded glow</option><option value="mirror">Mirrored</option><option value="wave">Smooth wave</option><option value="blocks">LED blocks</option><option value="peaks">Floating peaks</option><option value="dots">Glowing dots</option></select></label>
@@ -151,7 +162,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
         <label>Sensitivity <input id="l_s" type="range" min="50" max="200"></label>
         <label>Glow <input id="l_g" type="range" min="0" max="100"></label>
         <label>Lyrics size <input id="l_ls" type="range" min="60" max="150"></label>
-        <label>Font <select id="l_f"><option value="">System</option><option>Poppins</option><option>Montserrat</option><option>Inter</option><option>Space Grotesk</option><option value="MyFont">My font file…</option></select></label>
+        <label>Font <select id="l_f"><option value="">System</option><option>Poppins</option><option>Montserrat</option><option>Inter</option><option>Space Grotesk</option><option value="MyFont">My font file…</option></select><button type="button" id="l_fb" title="Choose a different font file" hidden>Choose…</button></label>
         <label>Watermark <input id="l_w" type="text" maxlength="40" placeholder="text, top right"></label>
       </div>
     </details>
@@ -172,12 +183,15 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <label>Genre / theme<select id="e_th"></select></label>
     <label><input type="checkbox" id="e_cc"> Use colors from the cover art (off = genre colors)</label>
     <label>Disc cover (image on the spinning disc)<input type="file" id="e_c" accept="image/*"></label>
+    <img id="e_cp" class="eprev" alt="Current disc cover">
     <label><input type="checkbox" id="e_rc"> Remove disc cover</label>
     <label>Artist profile picture (shared by all songs with this artist name)<input type="file" id="e_av" accept="image/*"></label>
+    <img id="e_avp" class="eprev" alt="Current artist picture">
     <label><input type="checkbox" id="e_rav"> Remove profile picture</label>
     <label><input type="checkbox" id="e_uc"> Use my own colors</label>
     <div><input type="color" id="e_c1" value="#ffe600"><input type="color" id="e_c2" value="#ff9d00"></div>
     <label>Background image or video (optional)<input type="file" id="e_b" accept="image/*,video/*"></label>
+    <img id="e_bp" class="eprev" alt="Current background image">
     <label>Video background resolution (lower = lighter and smoother)<select id="e_bres"><option value="360">360p (lightest)</option><option value="480">480p</option><option value="720" selected>720p (recommended)</option><option value="1080">1080p (heaviest)</option></select></label>
     <label><input type="checkbox" id="e_rb"> Remove background</label>
     <label><input type="checkbox" id="e_rd"> Re-detect genre &amp; BPM (resets the theme)</label>
@@ -216,6 +230,23 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <div class="row"><span class="sp"></span><button value="ok" class="on">Done</button></div>
   </form>
 </dialog>
+
+<dialog id="help">
+  <form method="dialog">
+    <b style="display:block;margin-bottom:10px">Keyboard shortcuts</b>
+    <table>
+      <tr><td><span class="kbd">Space</span></td><td>Play / Pause</td></tr>
+      <tr><td><span class="kbd">←</span> / <span class="kbd">→</span></td><td>Seek −5s / +5s</td></tr>
+      <tr><td><span class="kbd">↑</span> / <span class="kbd">↓</span></td><td>Volume up / down</td></tr>
+      <tr><td><span class="kbd">M</span></td><td>Mute / Unmute</td></tr>
+      <tr><td><span class="kbd">N</span> / <span class="kbd">P</span></td><td>Next / Previous track</td></tr>
+      <tr><td><span class="kbd">F</span></td><td>Toggle Fullscreen</td></tr>
+      <tr><td><span class="kbd">?</span></td><td>Show this shortcuts list</td></tr>
+    </table>
+    <div class="row"><span class="sp"></span><button value="ok" class="on">Close</button></div>
+  </form>
+</dialog>
+<div id="drop">Drop audio or video files to import</div>
 
 <script src="/analyzer.js"></script>
 <script src="/mp4fix.js"></script>
@@ -257,7 +288,12 @@ async function readTags(file) {  // title / artist / cover from ID3v2.3 / 2.4 ta
   if (String.fromCharCode(h[0], h[1], h[2]) !== 'ID3' || h[3] < 3) return out;
   const buf = await file.slice(10, 10 + Math.min((h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9], 12e6)).arrayBuffer();
   const b = new Uint8Array(buf), dv = new DataView(buf);
-  for (let o = 0; o + 10 <= b.length;) {
+  let o = 0;
+  if ((h[5] & 0x40) && b.length >= 4) {
+    const ext = h[3] === 4 ? ((b[0] << 21) | (b[1] << 14) | (b[2] << 7) | b[3]) : (dv.getUint32(0) + 4);
+    o = Math.min(b.length, Math.max(0, ext));
+  }
+  for (; o + 10 <= b.length;) {
     const id = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]); if (!/^[A-Z0-9]{4}$/.test(id)) break;
     const n = h[3] === 4 ? (b[o + 4] << 21) | (b[o + 5] << 14) | (b[o + 6] << 7) | b[o + 7] : dv.getUint32(o + 4);
     const d = b.subarray(o + 10, o + 10 + n); o += 10 + n;
@@ -290,7 +326,7 @@ async function itunes(title, artist) {   // through the tiny /api/itunes helper 
 async function pic(url) {
   try { const r = await fetch('/api/art?u=' + encodeURIComponent(url)); const b = r.ok ? await r.blob() : null; return b && b.size > 500 ? b : null; } catch { return null; }
 }
-async function autofill(t, file) {       // fills title, artist and cover of a song; returns what it found
+async function autofill(t, file, dryRun = false) {       // fills title, artist and cover of a song (or stages them when dryRun = true)
   file = file || await dbGet(t.id + ':file');
   const tag = await readTags(file).catch(() => ({})), g = guess(t.name || t.title);
   let title = tag.title || g.title, artist = tag.artist || g.artist, art = tag.pic, online = false;
@@ -304,10 +340,12 @@ async function autofill(t, file) {       // fills title, artist and cover of a s
       if (!art) art = await pic(hit.art);
     }
   }
-  if (title) t.title = title;
-  if (artist) t.artist = artist;
-  if (art) { await dbSet(t.id + ':cover', art); t.cover = true; }
-  return { tags: !!(tag.title || tag.artist || tag.pic), online };
+  if (!dryRun) {
+    if (title) t.title = title;
+    if (artist) t.artist = artist;
+    if (art) { await dbSet(t.id + ':cover', art); t.cover = true; }
+  }
+  return { tags: !!(tag.title || tag.artist || tag.pic), online, title, artist, art };
 }
 
 // ---------- Genre palettes. ONE visualizer design for every song; the genre only changes the colors and reaction speed.
@@ -327,7 +365,7 @@ const qkey = () => QUAL[S.qual] ? S.qual : MOBILE ? '480p30' : '720p60';
 const audio = $('#audio'), cv = $('#cv'), g = cv.getContext('2d');
 let S = {}; try { S = JSON.parse(localStorage.getItem('av') || '{}'); } catch {}   // remembered UI settings (volume, shape, quality...)
 const keep = () => { try { localStorage.setItem('av', JSON.stringify(S)); } catch {} };
-let lib = [], lists = [], view = S.view || 'all', cur = -1, shuffle = false, repeat = false, rec = null, cover = null;   // view = 'all' or a playlist id
+let lib = [], lists = [], view = S.view || 'all', cur = -1, shuffle = !!S.shuf, repeat = S.rep || 'off', shufHist = [], rec = null, cover = null, artUrl = null;   // repeat = 'off' | 'all' | 'one'
 let pal = null, avatar = null, bgImg = null, bgVid = null, bgCache = null, lastDraw = 0, lastSave = 0, lastUI = 0, xs = 0, xe = 0, disc = 0, lastT = 0, bassAvg = 0, pulse = 0, agc = .8;   // drawing state
 let ac, an, gain, fadeG, dest, audioUrl = null, vidUrl = null, HAS_FFMPEG = false;
 let FD = new Uint8Array(2048), SM = new Float32Array(2048);   // FD = raw spectrum, SM = spectrum with instant attack + gentle decay
@@ -365,12 +403,13 @@ function renderPl() {
   $('#pl').innerHTML = `<option value="all">All songs (${lib.length})</option>` +
     lists.map(l => `<option value="${esc(l.id)}">${esc(l.name)} (${l.tracks.filter(id => lib.some(t => t.id === id)).length})</option>`).join('');
   $('#pl').value = view; $('#pl_ren').disabled = $('#pl_del').disabled = view === 'all';
+  $('#sort').disabled = view !== 'all';
 }
 function renderList() {
   const idx = inView(), pl = curList(), q = $('#sf').value.trim(), order = pl && !q;   // reorder only the full playlist, not a search result
   $('#list').innerHTML = idx.map((i, n) => {
-    const t = lib[i];
-    return `<div class="it ${i === cur ? 'cur' : ''}" data-i="${i}" data-id="${t.id}"${order ? ' draggable="true"' : ''}><div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist || 'Unknown artist')}${t.video ? ' · Video' : ''}${t.analysis ? (t.analysis.bpm ? ' · ' + Math.round(t.analysis.bpm) + ' BPM' : '') : ' · analyzing…'}</small></div>` +
+    const t = lib[i], hasSync = t.lyr?.lines?.some(l => l.t != null);
+    return `<div class="it ${i === cur ? 'cur' : ''}" data-i="${i}" data-id="${t.id}"${order ? ' draggable="true"' : ''}><div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist || 'Unknown artist')}${t.dur ? ' · ' + fmt(t.dur) : ''}${t.video ? ' · Video' : ''}${hasSync ? ' · ♪' : ''}${t.analysis ? (t.analysis.bpm ? ' · ' + Math.round(t.analysis.bpm) + ' BPM' : '') : ' · analyzing…'}</small></div>` +
       `<button class="m" data-p="${t.id}" title="Add to playlist">＋</button>` +
       (pl ? (order ? `<button class="m" data-u="${t.id}" title="Move up"${n ? '' : ' disabled'}>▲</button><button class="m" data-v="${t.id}" title="Move down"${n < idx.length - 1 ? '' : ' disabled'}>▼</button>` : '') + `<button class="x" data-r="${t.id}" title="Remove from this playlist">✕</button>`
           : `<button class="x" data-d="${t.id}" title="Delete from the library">✕</button>`) + '</div>';
@@ -385,9 +424,15 @@ async function upload(files) {
       if (lib.some(t => t.fn === f.name && t.size === f.size)) { dup.push(f.name); continue; }       // same file already imported
       imp.textContent = 'Importing ' + f.name.slice(0, 24) + '…';
       const name = f.name.replace(/\.[^.]+$/, ''), t = { id: uid(), name, title: name, artist: '', cover: false, bg: null, video: isVideo(f), theme: null, analysis: null, fn: f.name, size: f.size };
-      await dbSet(t.id + ':file', f);                      // the song or video stays in your browser
-      await autofill(t, f).catch(() => {});
-      lib.push(t); await saveMeta(); renderPl(); renderList();
+      try {
+        await dbSet(t.id + ':file', f);                      // the song or video stays in your browser
+        await autofill(t, f).catch(() => {});
+        lib.push(t); await saveMeta(); renderPl(); renderList();
+      } catch (err) {
+        lib = lib.filter(x => x.id !== t.id);
+        await Promise.all(['file', 'cover'].map(k => dbDel(t.id + ':' + k))).catch(() => {});
+        throw err;
+      }
     }
   } catch (e) { alert('Could not save the file in this browser (' + (e.name === 'QuotaExceededError' ? 'not enough storage space' : e.message) + ').'); }
   imp.disabled = false; imp.textContent = '+ Import audio / video';
@@ -395,11 +440,20 @@ async function upload(files) {
   analyzeMissing();
 }
 async function del(id) {
-  const was = lib[cur]?.id;
-  if (was === id) { audio.pause(); audio.removeAttribute('src'); audio.load(); cover = avatar = bgImg = bgCache = pal = null; lyRT = null; stopVid(); }
+  const was = lib[cur]?.id, old = lib.find(t => t.id === id);
+  if (was === id) {
+    audio.pause(); audio.removeAttribute('src'); audio.load();
+    if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+    cover = avatar = bgImg = bgCache = pal = null; lyRT = null; stopVid();
+  }
   lib = lib.filter(t => t.id !== id); lists.forEach(l => l.tracks = l.tracks.filter(x => x !== id));
   cur = lib.findIndex(t => t.id === was);
-  await Promise.all(['file', 'cover', 'bg', 'avatar'].map(k => dbDel(id + ':' + k)));
+  const dels = ['file', 'cover', 'bg', 'avatar'].map(k => dbDel(id + ':' + k));
+  if (old?.artist?.trim()) {
+    const ak = akey(old);
+    if (!lib.some(t => t.artist?.trim() && akey(t) === ak)) dels.push(dbDel(ak));
+  }
+  await Promise.all(dels);
   await saveMeta(); await refresh();
 }
 
@@ -410,17 +464,31 @@ const hasVidBg = t => S.vidBg !== false && (t?.bg === 'video' || (t?.video && !t
 const blurOf = t => t?.blur ?? (t?.bg || hasVidBg(t) ? 0 : 45);          // soft by default for the cover background, sharp for your own image or video
 const dimOf = t => t?.dim ?? (hasVidBg(t) ? 30 : 52);                     // lighter dim by default for video backgrounds so videos stay vivid
 const syncTheme = () => { $('#theme').value = lib[cur]?.theme || 'electronic'; $('#blur').value = blurOf(lib[cur]); $('#dim').value = dimOf(lib[cur]); };
-let analyzing = false; const tried = new Set();
+let analyzing = false, anW = null, anReqId = 0; const tried = new Set(), anPending = new Map();
+function runAnalyzeWorker(mono, sr) {
+  return new Promise(ok => {
+    try {
+      if (!anW) {
+        anW = new Worker('/analyzer.js');
+        anW.onmessage = ({ data }) => { const fn = anPending.get(data.id); if (fn) { anPending.delete(data.id); fn(data.res); } };
+        anW.onerror = () => { try { anW.terminate(); } catch {} anW = null; for (const [, fn] of anPending) fn(null); anPending.clear(); };
+      }
+      const id = ++anReqId;
+      anPending.set(id, ok);
+      anW.postMessage({ id, samples: mono, sr }, [mono.buffer]);
+    } catch { ok(Analyzer.analyze(mono, sr)); }
+  });
+}
 async function analyzeTrack(t) {
   let a = null;
   try {
     const buf = await (await dbGet(t.id + ':file')).arrayBuffer();
     const ab = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(buf);     // decode + resample to 22.05 kHz
     t.dur = ab.duration;
-    const n = ab.length, win = 120 * 22050, s = Math.max(0, (n - win) >> 1), e = Math.min(n, s + win);   // middle 2 minutes
+    const sr = ab.sampleRate || 22050, n = ab.length, win = 120 * sr, s = Math.max(0, (n - win) >> 1), e = Math.min(n, s + win);   // middle 2 minutes
     const mono = new Float32Array(e - s), ch = ab.numberOfChannels;
     for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = s; i < e; i++) mono[i - s] += d[i] / ch; }
-    a = Analyzer.analyze(mono, 22050);
+    a = await runAnalyzeWorker(mono, sr);
   } catch (err) { console.warn('Analysis failed for', t.title, err); }
   t.analysis = a || { failed: true };
   if (a && !t.theme && THEMES[a.genre]) t.theme = a.genre;       // theme follows the detected genre until you pick one
@@ -433,7 +501,7 @@ async function analyzeMissing() {
   try {
     let t;
     while ((t = lib.find(x => !x.analysis && !tried.has(x.id)))) {
-      if (MOBILE) while (!audio.paused) await new Promise(r => setTimeout(r, 4000));      // on phones never analyze while a song is playing
+      while (rec || (MOBILE && !audio.paused)) await new Promise(r => setTimeout(r, 2000));   // never compete with MP4 export or mobile playback
       tried.add(t.id);
       await analyzeTrack(t); await refresh(); syncTheme();
     }
@@ -495,59 +563,75 @@ function stopVid() {
 const warned = new Set();
 async function loadImages(t) {   // disc cover + background (image or looping video) of this song
   cover = avatar = bgImg = bgCache = pal = null; stopVid();
+  if (artUrl) { URL.revokeObjectURL(artUrl); artUrl = null; }
   const [cb, bb, ab] = await Promise.all([t.cover && dbGet(t.id + ':cover'), t.bg && dbGet(t.id + ':bg'), dbGet(akey(t)).then(b => b || dbGet(t.id + ':avatar'))]);
   if (lib[cur]?.id !== t.id) return;                                   // you already picked another song
-  if (cb) { const im = await loadImg(cb); if (im && lib[cur]?.id === t.id) { cover = im; try { pal = paletteOf(im); } catch { pal = null; } buildBg(); } }
+  if (cb) {
+    artUrl = URL.createObjectURL(cb); setSession(t);
+    const im = await loadImg(cb); if (im && lib[cur]?.id === t.id) { cover = im; try { pal = paletteOf(im); } catch { pal = null; } buildBg(); }
+  }
   if (ab) { const im = await loadImg(ab); if (im && lib[cur]?.id === t.id) avatar = im; }
   if (bb && t.bg === 'video') {
+    if (lib[cur]?.id !== t.id) return;
     const v = document.createElement('video');
     v.muted = true; v.loop = true; v.playsInline = true; vidUrl = URL.createObjectURL(bb); v.src = vidUrl;
-    v.onerror = () => { if (bgVid === v) { bgVid = null; if (!warned.has(t.id)) { warned.add(t.id); alert('This browser cannot play that background video. Use MP4 (H.264) or WebM.'); } } };
+    v.onerror = () => { if (bgVid === v) { stopVid(); if (!warned.has(t.id)) { warned.add(t.id); alert('This browser cannot play that background video. Use MP4 (H.264) or WebM.'); } } };
     bgVid = v; if (!audio.paused && S.vidBg !== false) v.play().catch(() => {});
   } else if (bb) { const im = await loadImg(bb); if (im && lib[cur]?.id === t.id) { bgImg = im; buildBg(); } }
 }
 
 // ---------- Playback ----------
+let playSeq = 0, seeking = false;
 async function play(i, o = {}) {   // o.auto = false: only load the song (used to bring back the last song); o.at = start second
-  if (i < 0 || i >= lib.length) return;
-  cur = i;
-  const t = lib[i];
+  if (rec || i < 0 || i >= lib.length) return;
+  const seq = ++playSeq, t = lib[i];
   if (o.auto !== false) initAudio();              // inside the click, so the browser allows sound
   const f = await dbGet(t.id + ':file');
-  if (lib[cur] !== t) return;                    // you clicked another song meanwhile
+  if (seq !== playSeq || lib[i] !== t) return;    // you clicked another song meanwhile
   if (!f) return alert('This song is missing from the browser storage. Delete it and import it again.');
+  cur = i;
+  $('#xs').value = ''; $('#xe').value = ''; updateRange();
   if (audioUrl) URL.revokeObjectURL(audioUrl);
   audioUrl = URL.createObjectURL(f); audio.src = audioUrl;
-  if (o.at) audio.addEventListener('loadedmetadata', () => { audio.currentTime = audio.duration - o.at > 3 ? o.at : 0; }, { once: true });
+  if (o.at) audio.addEventListener('loadedmetadata', () => { if (seq === playSeq) audio.currentTime = audio.duration - o.at > 3 ? o.at : 0; }, { once: true });
   if (o.auto !== false) audio.play().catch(() => {});
   loadImages(t); syncTheme(); renderList(); setSession(t); setLy(t);
 }
-function setSession(t) {         // desktop only: media keys / now-playing title
-  if (MOBILE || !navigator.mediaSession || !window.MediaMetadata) return;
-  navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist });
+function setSession(t) {         // desktop & mobile: lock-screen / media keys + album cover
+  if (!navigator.mediaSession || !window.MediaMetadata) return;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || '', artwork: artUrl ? [{ src: artUrl }] : [] });
 }
-function next(dir) {             // next / previous song inside the list you are looking at (all songs, or one playlist)
+function next(dir) {             // next / previous song inside the list you are looking at (with shuffle history)
   const q = inView(); if (!q.length) return;
+  if (shuffle && q.length > 1) {
+    if (dir < 0 && shufHist.length) {
+      while (shufHist.length) { const h = shufHist.pop(); if (q.includes(h) && h !== cur) return play(h); }
+    }
+    if (dir > 0 && cur >= 0) { shufHist.push(cur); if (shufHist.length > 100) shufHist.shift(); }
+    let n; do { n = Math.floor(Math.random() * q.length); } while (q[n] === cur);
+    return play(q[n]);
+  }
   let n = q.indexOf(cur);
   n = n < 0 ? (dir > 0 ? 0 : q.length - 1) : (n + dir + q.length) % q.length;
-  if (shuffle && q.length > 1) do { n = Math.floor(Math.random() * q.length); } while (q[n] === cur);
   play(q[n]);
 }
 audio.onended = () => {
-  if (rec) return rec.stop();
+  if (rec) return stopRec();
+  if (repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
   const q = inView();
-  if (q.indexOf(cur) < q.length - 1 || repeat || shuffle) next(1);
+  if (q.indexOf(cur) < q.length - 1 || repeat === 'all' || shuffle) next(1);
 };
 audio.onplay = () => { $('#pp').textContent = '⏸'; if (S.vidBg !== false) bgVid?.play().catch(() => {}); };
 audio.onpause = () => { $('#pp').textContent = '▶'; bgVid?.pause(); };
 audio.onloadedmetadata = () => {
-  $('#seek').max = audio.duration; $('#dur').textContent = fmt(audio.duration);
+  $('#seek').max = audio.duration; $('#dur').textContent = fmt(audio.duration); updateRange();
   const t = lib[cur];
   if (t && !t.dur && isFinite(audio.duration)) { t.dur = audio.duration; saveMeta(); }
   if (t?.dur && !t.lyr && !t.lyTried) autoLyrics(t).catch(() => {});     // songs imported before lyrics existed
 };
 audio.ontimeupdate = () => {
-  $('#seek').value = audio.currentTime; $('#cur').textContent = fmt(audio.currentTime);
+  if (!seeking) $('#seek').value = audio.currentTime;
+  $('#cur').textContent = fmt(audio.currentTime);
   if (cur >= 0 && !rec && Date.now() - lastSave > 2000) { lastSave = Date.now(); S.last = { id: lib[cur].id, t: audio.currentTime }; keep(); }   // remembered for next time
 };
 
@@ -558,15 +642,24 @@ $('#pp').onclick = () => {
 };
 $('#prev').onclick = () => audio.currentTime > 3 ? audio.currentTime = 0 : next(-1);
 $('#next').onclick = () => next(1);
-$('#shuf').onclick = e => e.currentTarget.classList.toggle('act', shuffle = !shuffle);
-$('#rep').onclick = e => e.currentTarget.classList.toggle('act', repeat = !repeat);
+const syncRepUI = () => { $('#rep').textContent = repeat === 'one' ? 'Repeat 1' : repeat === 'all' ? 'Repeat all' : 'Repeat'; $('#rep').classList.toggle('act', repeat !== 'off'); };
+const syncMuteUI = () => { $('#mute').textContent = audio.muted || +$('#vol').value === 0 ? '🔇' : '🔊'; };
+$('#shuf').onclick = e => { shuffle = !shuffle; S.shuf = shuffle; keep(); e.currentTarget.classList.toggle('act', shuffle); };
+$('#rep').onclick = () => { repeat = repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off'; S.rep = repeat; keep(); syncRepUI(); };
+$('#mute').onclick = () => { audio.muted = !audio.muted; syncMuteUI(); };
+$('#seek').onpointerdown = () => seeking = true;
+$('#seek').onpointerup = $('#seek').onpointercancel = $('#seek').onchange = () => seeking = false;
 $('#seek').oninput = () => audio.currentTime = $('#seek').value;
-$('#vol').oninput = () => { S.vol = $('#vol').value; keep(); if (gain) gain.gain.value = S.vol; };
+$('#vol').oninput = () => { S.vol = $('#vol').value; keep(); if (gain) gain.gain.value = S.vol; syncMuteUI(); };
 
 // ---------- Settings ----------
+let vigGrad = null;
 function setRatio() {            // canvas size = quality (720p / 1080p) x picture shape
   const h = QUAL[qkey()].h, r = S.ratio || '16:9', long = Math.round(h * 16 / 9);
   [cv.width, cv.height] = r === '16:9' ? [long, h] : r === '9:16' ? [h, long] : [h, h];
+  const w = cv.width, H = cv.height;
+  vigGrad = g.createRadialGradient(w / 2, H / 2, Math.min(w, H) * .45, w / 2, H / 2, Math.max(w, H) * .75);
+  vigGrad.addColorStop(0, 'rgba(0,0,0,0)'); vigGrad.addColorStop(1, 'rgba(0,0,0,.65)');
   buildBg();
 }
 $('#ratio').onchange = () => { S.ratio = $('#ratio').value; keep(); setRatio(); };
@@ -586,34 +679,42 @@ $('#vbg').onchange = () => {
 $('#theme').onchange = () => { const t = lib[cur]; if (t) { t.theme = $('#theme').value; saveMeta(); } };
 
 // ---------- Edit dialog ----------
-const dlg = $('#ed'); let editId;
-$('#edit').onclick = () => {
+const dlg = $('#ed'); let editId, editFoundArt = null, editPrevs = [];
+const clearEditPrevs = () => { editPrevs.forEach(u => URL.revokeObjectURL(u)); editPrevs = []; for (const id of ['e_cp', 'e_avp', 'e_bp']) { const im = $('#' + id); im.classList.remove('on'); im.removeAttribute('src'); } };
+const setEditPrev = (id, blob) => { if (!blob) return; const u = URL.createObjectURL(blob); editPrevs.push(u); const im = $('#' + id); im.src = u; im.classList.add('on'); };
+const syncColorPickers = () => { $('#e_c1').disabled = $('#e_c2').disabled = !$('#e_uc').checked; };
+$('#e_uc').onchange = syncColorPickers;
+$('#edit').onclick = async () => {
   const t = lib[cur]; if (!t) return;
-  editId = t.id;
+  editId = t.id; editFoundArt = null; clearEditPrevs();
   const th = t.theme || 'electronic';
   $('#e_t').value = t.title; $('#e_a').value = t.artist; $('#e_th').value = th; $('#e_th').dataset.was = th;
   $('#e_cc').checked = t.coverColors !== false; $('#e_bres').value = t.bgRes || 720;
-  const tc = themeFor(t).c; $('#e_uc').checked = !!t.colors; $('#e_c1').value = t.colors?.[0] || tc[0]; $('#e_c2').value = t.colors?.[1] || tc[1];
+  const tc = themeFor(t).c; $('#e_uc').checked = !!t.colors; $('#e_c1').value = t.colors?.[0] || tc[0]; $('#e_c2').value = t.colors?.[1] || tc[1]; syncColorPickers();
   $('#e_av').value = ''; $('#e_rav').checked = false;
   const a = t.analysis;
   $('#e_f').textContent = a?.genre ? `Detected: ${THEMES[a.genre]?.name} (confidence ${a.conf}) · ` + Object.entries(a.f).map(([k, v]) => k + ' ' + v).join(' · ') : (a ? 'Analysis failed for this file.' : 'Analyzing…');
   $('#e_ls').textContent = '';
   $('#e_c').value = ''; $('#e_rc').checked = false; $('#e_b').value = ''; $('#e_rb').checked = false; $('#e_rd').checked = false;
   dlg.returnValue = ''; dlg.showModal();
+  const [cb, avb, bgb] = await Promise.all([t.cover && dbGet(t.id + ':cover'), dbGet(akey(t)).then(b => b || dbGet(t.id + ':avatar')), t.bg === 'image' && dbGet(t.id + ':bg')]);
+  if (dlg.open && editId === t.id) { setEditPrev('e_cp', cb); setEditPrev('e_avp', avb); setEditPrev('e_bp', bgb); }
 };
 $('#e_x').onclick = () => dlg.close();
 $('#e_lk').onclick = async () => {
   const t = lib.find(x => x.id === editId), b = $('#e_lk'); if (!t) return;
   b.disabled = true; $('#e_ls').textContent = 'Searching…';
-  const r = await autofill(t).catch(() => null);
+  const r = await autofill(t, null, true).catch(() => null);
   b.disabled = false;
   if (!r) return $('#e_ls').textContent = 'Search failed.';
-  $('#e_t').value = t.title; $('#e_a').value = t.artist;
-  $('#e_ls').textContent = (r.online ? 'Matched online' : r.tags ? 'Read from the file tags (no online match)' : 'No online match, used the file name') + (t.cover ? ' · cover set' : ' · no cover found');
-  await saveMeta(); await refresh();
-  if (lib[cur]?.id === t.id) loadImages(t);
+  if (r.title) $('#e_t').value = r.title;
+  if (r.artist) $('#e_a').value = r.artist;
+  editFoundArt = r.art || null;
+  if (r.art) setEditPrev('e_cp', r.art);
+  $('#e_ls').textContent = (r.online ? 'Matched online' : r.tags ? 'Read from file tags (no online match)' : 'No online match, used file name') + (r.art ? ' · cover ready (click Save)' : ' · no cover found');
 };
 dlg.onclose = async () => {
+  const artStaged = editFoundArt; editFoundArt = null; clearEditPrevs();
   if (dlg.returnValue !== 'ok') return;
   const t = lib.find(x => x.id === editId); if (!t) return;
   const title = $('#e_t').value.trim(), f = $('#e_c').files[0], fb = $('#e_b').files[0], fav = $('#e_av').files[0];
@@ -623,7 +724,7 @@ dlg.onclose = async () => {
   if (title) t.title = title;
   if ($('#e_rd').checked) { t.theme = null; t.analysis = null; tried.delete(t.id); }
   try {
-    if (f) { await dbSet(t.id + ':cover', f); t.cover = true; } else if ($('#e_rc').checked) { await dbDel(t.id + ':cover'); t.cover = false; }
+    if (f) { await dbSet(t.id + ':cover', f); t.cover = true; } else if ($('#e_rc').checked) { await dbDel(t.id + ':cover'); t.cover = false; } else if (artStaged) { await dbSet(t.id + ':cover', artStaged); t.cover = true; }
     if (fav) await dbSet(akey(t), fav); else if ($('#e_rav').checked) { await dbDel(akey(t)); await dbDel(t.id + ':avatar'); }
     if (fb) { await dbSet(t.id + ':bg', fb); t.bg = isVideo(fb) ? 'video' : 'image'; warned.delete(t.id); } else if ($('#e_rb').checked) { await dbDel(t.id + ':bg'); t.bg = null; }
   } catch (e) { alert('Could not save the image or video in this browser (' + (e.name === 'QuotaExceededError' ? 'not enough storage space' : e.message) + ').'); }
@@ -717,13 +818,20 @@ async function backup() {
 async function restore(file) {
   if (!file) return;
   try {
+    if (file.size < 8) return say('That is not a library backup file.');
     const h = await file.slice(0, 8).arrayBuffer();
     if (new TextDecoder().decode(h.slice(0, 4)) !== 'AVLB') return say('That is not a library backup file.');
-    const hl = new DataView(h).getUint32(4), head = JSON.parse(await file.slice(8, 8 + hl).text());
+    const hl = new DataView(h).getUint32(4);
+    if (hl > 50e6 || 8 + hl > file.size) return say('Backup file header is corrupted.');
+    const head = JSON.parse(await file.slice(8, 8 + hl).text());
     const have = new Set(lib.map(t => t.id)); let pos = 8 + hl, added = 0;
-    for (const e of head.entries) {
+    for (const e of head.entries || []) {
+      if (typeof e.n !== 'number' || e.n < 0 || pos + e.n > file.size) throw new Error('Backup file is truncated or corrupted.');
       const own = e.k === 'font' || (e.k.startsWith('av:') ? (await dbGet(e.k)) === undefined : !have.has(e.k.split(':')[0]));          // never overwrite a song or picture you already have
-      if (own) await dbSet(e.k, file.slice(pos, pos + e.n, e.type));
+      if (own) {
+        await dbSet(e.k, file.slice(pos, pos + e.n, e.type));
+        if (e.k === 'font') { fontsDone.delete('MyFont'); if (S.font === 'MyFont') useFont('MyFont'); }
+      }
       pos += e.n;
     }
     for (const t of head.tracks) if (!have.has(t.id)) { lib.push(t); added++; }
@@ -736,28 +844,40 @@ $('#bk').onclick = backup;
 $('#rs').onclick = () => $('#rfile').click();
 $('#rfile').onchange = e => { restore(e.target.files[0]); e.target.value = ''; };
 
+let dragDepth = 0;
+addEventListener('dragenter', e => { if (e.dataTransfer?.types?.includes('Files')) { dragDepth++; $('#drop').classList.add('on'); } });
+addEventListener('dragleave', () => { if (dragDepth > 0 && --dragDepth === 0) $('#drop').classList.remove('on'); });
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); upload(e.dataTransfer.files); });
-document.addEventListener('click', e => e.target.closest('button')?.blur());
-const toggleFull = () => document.fullscreenElement ? document.exitFullscreen() : $('#stage').requestFullscreen();
+addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('#drop').classList.remove('on'); upload(e.dataTransfer.files); });
+document.addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); });
+const toggleFull = () => {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  else $('#stage').requestFullscreen?.().catch(() => {});
+};
 $('#full').onclick = toggleFull;
+$('#helpb').onclick = () => $('#help').showModal();
 addEventListener('keydown', e => {
-  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (rec || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (e.key === '?') { e.preventDefault(); $('#help').showModal(); return; }
   if (e.key === ' ') { e.preventDefault(); $('#pp').click(); }
-  if (e.key === 'f') toggleFull();
+  if (k === 'f') toggleFull();
   if (e.key === 'ArrowRight') audio.currentTime += 5;
   if (e.key === 'ArrowLeft') audio.currentTime -= 5;
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const v = Math.max(0, Math.min(1, +$('#vol').value + (e.key === 'ArrowUp' ? .05 : -.05))); $('#vol').value = v; $('#vol').oninput(); }
-  if (e.key === 'm') audio.muted = !audio.muted;
-  if (e.key === 'n') next(1);
-  if (e.key === 'p') next(-1);
+  if (k === 'm') { audio.muted = !audio.muted; syncMuteUI(); }
+  if (k === 'n') next(1);
+  if (k === 'p') next(-1);
 });
 
 // ---------- Video export: records canvas + audio while the track plays once, saves an MP4 ----------
 const can = m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m);
 const MP4 = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2'].find(can);
 const WEBM = ['video/webm;codecs=vp9,opus', 'video/webm'].find(can);
-const expUI = (txt, on) => { $('#exp').textContent = txt; $('#exp').classList.toggle('act', !!on); $('#ratio').disabled = $('#qual').disabled = !!on; };
+const expUI = (txt, on) => {
+  $('#exp').textContent = txt; $('#exp').classList.toggle('act', !!on);
+  for (const id of ['ratio', 'qual', 'prev', 'pp', 'next', 'seek', 'xs', 'xe', 'xs_set', 'xe_set', 'x_clr', 'fade', 'edit', 'lyb']) $('#' + id).disabled = !!on;
+};
 const download = (blob, name, ext) => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -766,8 +886,16 @@ const download = (blob, name, ext) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 };
 const parseT = s => { s = (s || '').trim(); if (!s) return NaN; const p = s.split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, v) => a * 60 + v, 0); };
-$('#xs_set').onclick = () => $('#xs').value = fmt(audio.currentTime);
-$('#xe_set').onclick = () => $('#xe').value = fmt(audio.currentTime);
+function updateRange() {
+  const bar = $('#seekr'), d = audio.duration, sv = $('#xs').value.trim(), ev = $('#xe').value.trim();
+  if (!isFinite(d) || d <= 0 || (!sv && !ev)) { bar.style.width = '0'; return; }
+  const a = Math.max(0, Math.min(d, parseT(sv) || 0)), eRaw = parseT(ev), b = Math.max(a, Math.min(d, eRaw > a ? eRaw : d));
+  bar.style.left = (a / d * 100) + '%'; bar.style.width = ((b - a) / d * 100) + '%';
+}
+$('#xs').oninput = $('#xe').oninput = updateRange;
+$('#xs_set').onclick = () => { $('#xs').value = fmt(audio.currentTime); updateRange(); };
+$('#xe_set').onclick = () => { $('#xe').value = fmt(audio.currentTime); updateRange(); };
+$('#x_clr').onclick = () => { $('#xs').value = ''; $('#xe').value = ''; updateRange(); };
 $('#fade').onchange = () => { S.fade = $('#fade').checked; keep(); };
 let wake = null, hid = false;
 document.addEventListener('visibilitychange', () => { if (rec && document.hidden) hid = true; });
@@ -782,13 +910,23 @@ $('#exp').onclick = async () => {
   if (!isFinite(audio.duration)) return alert('Wait until the song has loaded.');
   xs = Math.max(0, parseT($('#xs').value) || 0); xe = parseT($('#xe').value); if (!(xe > xs)) xe = audio.duration; xe = Math.min(xe, audio.duration);
   if (xe - xs < 1) return alert('The section must be at least 1 second long (the "from" time must be before "to").');
-  const q = QUAL[qkey()], stream = new MediaStream([...cv.captureStream(q.fps).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-  const parts = []; hid = false;
-  rec = new MediaRecorder(stream, { mimeType: MP4 || WEBM, videoBitsPerSecond: q.h >= 1080 ? 16e6 : q.h >= 720 ? 12e6 : 6e6 });
-  rec.ondataavailable = e => parts.push(e.data);
-  rec.onstop = async () => {
-    const mime = rec.mimeType; rec = null; audio.pause();
+  const q = QUAL[qkey()], vidTracks = cv.captureStream(q.fps).getVideoTracks(), stream = new MediaStream([...vidTracks, ...dest.stream.getAudioTracks()]);
+  const parts = [], wasMuted = audio.muted; hid = false;
+  const finish = () => {
+    vidTracks.forEach(tr => tr.stop());
+    audio.muted = wasMuted;
     wake?.release?.().catch(() => {}); wake = null;
+    if (fadeG) fadeG.gain.value = 1;
+  };
+  rec = new MediaRecorder(stream, { mimeType: MP4 || WEBM, videoBitsPerSecond: q.h >= 1080 ? 16e6 : q.h >= 720 ? 12e6 : 6e6 });
+  rec.ondataavailable = e => { if (e.data?.size) parts.push(e.data); };
+  rec.onerror = e => {
+    rec = null; audio.pause(); finish();
+    $('#exp').disabled = false; expUI('Export MP4'); $('#st').textContent = '';
+    alert('Recording failed: ' + (e?.error?.message || 'unknown error'));
+  };
+  rec.onstop = async () => {
+    const mime = rec?.mimeType || MP4 || WEBM; rec = null; audio.pause(); finish();
     expUI(HAS_FFMPEG ? 'Converting…' : 'Saving…'); $('#exp').disabled = true; $('#st').textContent = HAS_FFMPEG ? 'Converting to a clean MP4…' : '';
     const raw = new Blob(parts, { type: mime });
     // Only when you run the app locally with ffmpeg installed: re-encode to a clean constant-frame-rate H.264 + AAC MP4 (what video editors like best)
@@ -799,11 +937,14 @@ $('#exp').onclick = async () => {
     $('#exp').disabled = false; expUI('Export MP4'); $('#st').textContent = '';
     if (hid) alert('The tab was in the background while recording, so the video may have frozen parts. Keep this tab open and in front next time.');
   };
-  audio.pause(); audio.currentTime = xs; if (bgVid) bgVid.currentTime = 0;
-  if (audio.seeking) await new Promise(r => audio.addEventListener('seeked', r, { once: true }));
-  try { wake = await navigator.wakeLock?.request('screen'); } catch {}       // keeps the phone screen on while recording
+  audio.pause(); audio.muted = false; audio.currentTime = xs;
+  if (bgVid) bgVid.currentTime = 0;
+  const waitSeek = el => el?.seeking ? new Promise(r => { const tmr = setTimeout(r, 1000); el.addEventListener('seeked', () => { clearTimeout(tmr); r(); }, { once: true }); }) : Promise.resolve();
+  await Promise.all([waitSeek(audio), waitSeek(bgVid)]);
+  if (fadeG) fadeG.gain.value = S.fade ? 0 : 1;                                 // avoid initial loud pop before the first rAF fade frame
+  try { wake = await navigator.wakeLock?.request('screen'); } catch {}          // keeps the phone screen on while recording
   rec.start(); expUI('Stop & save', true);
-  audio.play();
+  try { await audio.play(); } catch (e) { stopRec(); alert('Could not start playback for export: ' + (e.message || e)); }
 };
 
 // ---------- Visualizer: ONE design for every song = background + spinning disc + title/artist + mirrored bars ----------
@@ -834,20 +975,32 @@ const FONT = () => (S.font ? `"${S.font}", ` : '') + 'system-ui,sans-serif';
 const fontsDone = new Set();
 async function useFont(name) {   // Google fonts load when first chosen; "MyFont" is the file you uploaded
   if (!name || fontsDone.has(name)) return;
-  fontsDone.add(name);
   try {
-    if (name === 'MyFont') { const b = await dbGet('font'); if (b) { const ff = new FontFace('MyFont', await b.arrayBuffer()); await ff.load(); document.fonts.add(ff); } return; }
+    if (name === 'MyFont') {
+      const b = await dbGet('font');
+      if (b) { const ff = new FontFace('MyFont', await b.arrayBuffer()); await ff.load(); document.fonts.add(ff); fontsDone.add(name); }
+      return;
+    }
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + name.replace(/ /g, '+') + ':wght@500;600;800&display=swap';
-    l.onload = () => document.fonts.load(`800 20px "${name}"`).catch(() => {}); document.head.append(l);
+    l.onload = () => { fontsDone.add(name); document.fonts.load(`800 20px "${name}"`).catch(() => {}); };
+    l.onerror = () => l.remove();
+    document.head.append(l);
   } catch {}
 }
-function layout(w, h) {          // where everything sits. Wide: disc left, bars right (or full-width bars when disc is hidden). Tall / square: disc on top, bars under it. Then: lyrics strip, thin line, profile pic + title/artist
-  const u = Math.min(w, h) / 100, wide = w / h > 1.3, tall = h > w * 1.3, lx = .03 * w, showDisc = S.disc !== false;
+function layout(w, h) {          // where everything sits; reclaims space when Disc or Info are hidden
+  const u = Math.min(w, h) / 100, wide = w / h > 1.3, tall = h > w * 1.3, lx = .03 * w, showDisc = S.disc !== false, showInfo = S.info !== false;
   const isz = wide || tall ? Math.min(.11 * h, .12 * w) : Math.min(.1 * h, .12 * w);
-  const L = { u, w, h, wide, isz, lx, ly: wide ? .82 * h : tall ? .865 * h : .85 * h, tx: lx + isz + (wide ? .02 : .03) * w };
+  const ly = showInfo ? (wide ? .82 * h : tall ? .865 * h : .85 * h) : .96 * h;
+  const L = { u, w, h, wide, isz, lx, ly, tx: lx + isz + (wide ? .02 : .03) * w };
   L.iy = L.ly + (wide ? .015 : tall ? .018 : .012) * h;
-  if (wide) Object.assign(L, showDisc ? { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by: .62 * h, bh: .44 * h } : { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .06 * w, bw: .88 * w, by: .62 * h, bh: .48 * h });
-  else { const R = Math.min(.26 * w, .17 * h), dy = .07 * h + R, by = (tall ? .70 : .66) * h; Object.assign(L, { R, dx: w / 2, dy, bx: .06 * w, bw: .88 * w, by, bh: Math.min(.32 * h, by - (dy + R * 1.15) - .02 * h) }); }
+  if (wide) {
+    const by = showInfo ? .62 * h : .70 * h;
+    Object.assign(L, showDisc ? { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by, bh: .44 * h } : { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .06 * w, bw: .88 * w, by, bh: .48 * h });
+  } else {
+    const R = Math.min(.26 * w, .17 * h), dy = .07 * h + R, by = (showInfo ? (tall ? .70 : .66) : (tall ? .76 : .73)) * h;
+    const bh = showDisc ? Math.min(.32 * h, by - (dy + R * 1.15) - .02 * h) : Math.min(.46 * h, by - .08 * h);
+    Object.assign(L, { R, dx: w / 2, dy, bx: .06 * w, bw: .88 * w, by, bh });
+  }
   L.sy0 = L.by + Math.min(L.bh * .22, .085 * h) + L.u * 1.4; L.sy1 = L.ly - L.u * 1.2;       // lyrics strip: room for 1-3 lines right under the bars
   L.lcx = wide && showDisc ? L.bx + L.bw / 2 : w / 2; L.lmax = wide && showDisc ? L.bw * .98 : w * .9;
   return L;
@@ -860,17 +1013,18 @@ function themeFor(t) {           // your own colors > the cover's colors > the g
 }
 
 let PK = new Float32Array(128);
-function drawBars(g, L, th, light) {   // horizontal bar styles: classic, pill, mirror, wave, blocks, peaks, dots
+function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, pill, mirror, wave, blocks, peaks, dots
   const style = S.bstyle || 'classic', n = S.bars || 64, raw = bands(n);
   const v = style === 'pill' || style === 'wave' || style === 'dots' ? raw.map((x, i) => (raw[i - 1] ?? x) * .15 + x * .7 + (raw[i + 1] ?? x) * .15) : raw;
   let mx = 0; for (const x of v) mx = Math.max(mx, x);
-  agc = Math.max(.45, mx > agc ? agc + (mx - agc) * .25 : agc * .995);   // smooth auto-gain so loud & quiet songs both stay lively
+  const agcUp = 1 - Math.pow(.75, step), agcDn = Math.pow(.995, step);
+  agc = Math.max(.45, mx > agc ? agc + (mx - agc) * agcUp : agc * agcDn);   // framerate-independent auto-gain
   const sens = (S.sens ?? 70) / 70, glow = (S.glow ?? 60) / 100, bwRatio = (S.bwidth ?? 82) / 100;
   const slot = L.bw / n, w = Math.max(2, slot * bwRatio), x0 = L.bx + (slot - w) / 2;
   const norm = v.map(x => Math.tanh(Math.pow(x / agc, 1.8) * sens * 1.35));   // dynamic contrast + soft ceiling (no flat brick-wall clipping)
   const baseH = Math.max(2, L.u * .25);
   if (PK.length < n) PK = new Float32Array(n);
-  for (let i = 0; i < n; i++) PK[i] = Math.max(norm[i], PK[i] - .012);
+  for (let i = 0; i < n; i++) PK[i] = Math.max(norm[i], PK[i] - .012 * step);
 
   if (style === 'pill') {
     const minH = Math.max(3, w * .55), hs = norm.map(x => Math.max(minH, x * L.bh));
@@ -997,9 +1151,12 @@ function drawBars(g, L, th, light) {   // horizontal bar styles: classic, pill, 
   const cap = Math.max(2, L.u * .35);
   g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); hs.forEach((hh, i) => { if (hh > cap * 2) g.rect(x0 + i * slot, L.by - hh, w, cap); }); g.fill();
   g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH);          // baseline
-  if (!light) {                                                                         // reflection
-    const rg = g.createLinearGradient(0, L.by, 0, L.by + L.bh * .3); rg.addColorStop(0, th.c[1] + '66'); rg.addColorStop(1, th.c[1] + '00');
-    g.fillStyle = rg; g.beginPath(); hs.forEach((hh, i) => g.rect(x0 + i * slot, L.by + 3, w, Math.min(hh * .3, L.bh * .3))); g.fill();
+  if (!light) {                                                                         // reflection (capped above lyrics strip)
+    const maxRef = Math.max(0, Math.min(L.bh * .28, L.sy0 - L.by - 6));
+    if (maxRef > 2) {
+      const rg = g.createLinearGradient(0, L.by, 0, L.by + maxRef); rg.addColorStop(0, th.c[1] + '66'); rg.addColorStop(1, th.c[1] + '00');
+      g.fillStyle = rg; g.beginPath(); hs.forEach((hh, i) => g.rect(x0 + i * slot, L.by + 3, w, Math.min(hh * .28, maxRef))); g.fill();
+    }
   }
 }
 
@@ -1050,12 +1207,14 @@ function frame(now) {
   lastDraw = now;
   const light = MOBILE || q.h <= 480;
   const t = lib[cur], th = themeFor(t), w = cv.width, h = cv.height, L = layout(w, h);
-  if (an) { an.getByteFrequencyData(FD); for (let i = 0; i < SM.length; i++) SM[i] = Math.max(FD[i], SM[i] * th.smooth); }
-  let b0 = 0; for (let i = 2; i < 18; i++) b0 += FD[i]; b0 /= 16 * 255;
-  bassAvg += (b0 - bassAvg) * .04;                                   // kick = bass above its recent average
-  pulse = Math.max(pulse * .9, Math.min(1, Math.max(0, b0 - bassAvg) * 6));
-  if (!audio.paused) disc += Math.min(.1, (now - lastT) / 1000) * (.8 + pulse * 1.5);   // disc spins while playing, kicks speed it up
+  const dt = lastT ? Math.min(.1, Math.max(0, (now - lastT) / 1000)) : 1 / 60;
+  const step = Math.min(3, Math.max(.25, dt * 60));                    // normalized to 60 fps so 30 fps and 60 fps behave identically
   lastT = now;
+  if (an) { const sm = Math.pow(th.smooth, step); an.getByteFrequencyData(FD); for (let i = 0; i < SM.length; i++) SM[i] = Math.max(FD[i], SM[i] * sm); }
+  let b0 = 0; for (let i = 2; i < 18; i++) b0 += FD[i]; b0 /= 16 * 255;
+  bassAvg += (b0 - bassAvg) * (1 - Math.pow(.96, step));               // kick = bass above its recent average
+  pulse = Math.max(pulse * Math.pow(.9, step), Math.min(1, Math.max(0, b0 - bassAvg) * 6));
+  if (!audio.paused) disc += dt * (.8 + pulse * 1.5);                  // disc spins while playing, kicks speed it up
 
   let fa = 1;                                                        // export section: stop at the end, progress, fade
   if (rec) {
@@ -1072,11 +1231,9 @@ function frame(now) {
   else if (bgCache) g.drawImage(bgCache, 0, 0);
   else { bg = false; g.fillStyle = th.bg; g.fillRect(0, 0, w, h); }
   if (bg) { const dm = dimOf(t) / 100; if (dm > 0) { g.fillStyle = `rgba(0,0,0,${dm})`; g.fillRect(0, 0, w, h); } }                       // dim overlay (adjustable per song)
-  const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .45, w / 2, h / 2, Math.max(w, h) * .75);   // vignette
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.65)');
-  g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  if (vigGrad) { g.fillStyle = vigGrad; g.fillRect(0, 0, w, h); }      // cached vignette
 
-  drawBars(g, L, th, light);
+  drawBars(g, L, th, light, step);
   if (S.disc !== false) drawDisc(g, L, th);
   if (S.info !== false && t) drawInfo(g, L, th, t);
   drawLyrics(g, L, th, now, light);
@@ -1126,7 +1283,7 @@ function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed se
   const sec = S.lmode === 'rom' ? (l.rom || '') : S.lmode === 'tr' ? (l.tr || '') : '';
   const thr = S.l3 && S.l3 !== 'off' ? (l.tr3 || '') : '';
   const has3 = !!(sec && thr), has2 = !!(sec || thr);
-  const f1 = has3 ? fs * .78 : fs;
+  const f1 = has3 ? Math.min(fs * .78, H / 2.48) : has2 ? Math.min(fs, H / 2.05) : Math.min(fs, H * .75);
   const y = L.sy0 + (has3 ? f1 * .95 : has2 ? f1 * 1.05 : H * .5 + f1 * .32) + dy;
   g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   if (!light) { g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = L.u * .8; }
@@ -1138,7 +1295,7 @@ function lyLine(g, L, l, at, dy, alpha, th, light, fs, H) {      // one timed se
   l.toks.forEach((tk, j) => {
     const f = Math.max(0, Math.min(1, (at - l.t0[j]) / Math.max(.05, l.t1[j] - l.t0[j])));
     g.fillStyle = f >= 1 ? th.c[0] : 'rgba(255,255,255,.62)'; g.fillText(tk, x, y);
-    if (f > 0 && f < 1) { g.save(); g.beginPath(); g.rect(x, y - fh * 1.1, ws[j] * f, fh * 1.5); g.clip(); g.fillStyle = th.c[0]; g.fillText(tk, x, y); g.restore(); }
+    if (f > 0 && f < 1) { g.save(); g.shadowBlur = 0; g.beginPath(); g.rect(x, y - fh * 1.1, ws[j] * f, fh * 1.5); g.clip(); g.fillStyle = th.c[0]; g.fillText(tk, x, y); g.restore(); }
     x += ws[j] + sw;
   });
   const drawSub = (txt, size, yy, col) => {
@@ -1160,8 +1317,11 @@ function drawLyrics(g, L, th, now, light) {    // current sentence slides up int
   const at = audio.currentTime - lyRT.off, i = lyAt(at);
   if (i !== lyI) { lyP = lyI; lyI = i; lyT0 = now; }
   const p = Math.min(1, (now - lyT0) / 280), e = 1 - Math.pow(1 - p, 3), H = L.sy1 - L.sy0, fs = Math.min(4.4 * L.u, H / 2.1) * ((S.lsize ?? 100) / 100), slide = H * .5;
+  if (H <= 4) return;
+  g.save(); g.beginPath(); g.rect(0, L.sy0, L.w, H); g.clip();
   if (p < 1 && lyP >= 0 && lyP !== i) lyLine(g, L, lyRT.L[lyP], at, -e * slide, 1 - e, th, light, fs, H);
   if (i >= 0) lyLine(g, L, lyRT.L[i], at, (1 - e) * slide, e * Math.max(0, Math.min(1, 1 - (at - lyRT.L[i].end) / .6)), th, light, fs, H);
+  g.restore();
 }
 
 // ---- romaji (Japanese): kana works offline; kanji need a dictionary that is downloaded once, only when you use Romaji ----
@@ -1240,7 +1400,8 @@ async function tokenizeLines(texts, onProgress) {
   const w = await loadKuro(onProgress);
   return new Promise((ok, no) => {
     const id = ++kuroReqId;
-    kuroPending.set(id, { ok, no });
+    const tmr = setTimeout(() => { if (kuroPending.delete(id)) no(new Error('romaji tokenization timed out')); }, 30000);
+    kuroPending.set(id, { ok: v => { clearTimeout(tmr); ok(v); }, no: e => { clearTimeout(tmr); no(e); } });
     w.postMessage({ type: 'tokenize', id, texts });
   });
 }
@@ -1376,8 +1537,23 @@ const lyShow = (scrollTo = -1) => {
 const lyCommit = () => {
   if (lyView === 'tap') return;
   const v = $('#ly_t').value;
-  if (lyView === 't') { const p = parseLrc(v); p.forEach((l, i) => { if (W[i]) { l.rom = W[i].rom; l.tr = W[i].tr; l.tr3 = W[i].tr3; l.tr3Lang = W[i].tr3Lang; } }); W = p; }
-  else { const rows = v.split('\n'); W.forEach((l, i) => { l[lyView] = (rows[i] || '').trim(); if (lyView === 'tr3' && S.l3 && S.l3 !== 'off') l.tr3Lang = S.l3; }); }
+  if (lyView === 't') {
+    const p = parseLrc(v), byTxt = new Map();
+    for (const old of W) {
+      const k = (old.text || '').trim();
+      if (!byTxt.has(k)) byTxt.set(k, []);
+      byTxt.get(k).push(old);
+    }
+    p.forEach((l, i) => {
+      const q = byTxt.get((l.text || '').trim());
+      const src = q?.length ? q.shift() : (p.length === W.length ? W[i] : null);
+      if (src) { l.rom = src.rom; l.tr = src.tr; l.tr3 = src.tr3; l.tr3Lang = src.tr3Lang; }
+    });
+    W = p;
+  } else {
+    const rows = v.split('\n');
+    W.forEach((l, i) => { l[lyView] = (rows[i] || '').trim(); if (lyView === 'tr3' && S.l3 && S.l3 !== 'off') l.tr3Lang = S.l3; });
+  }
 };
 const lyMsg = m => $('#ly_s').textContent = m;
 const setTapUI = on => {
@@ -1430,10 +1606,13 @@ $('#ly_auto').onclick = async () => {
   else if (n) lyMsg((view === 'rom' ? 'Romaji' : view === 'tr3' ? '3rd language' : 'Translation') + ` filled for ${n} lines. Edit if needed, then Save.`);
 };
 $('#ly_clear').onclick = () => { if (confirm('Remove all lyrics of this song?')) { if (tapI >= 0) stopTap(true); W = []; selI = 0; lyShow(); } };
-const applyOff = () => { if (lyRT && lib[cur]?.id === lyId) lyRT.off = +$('#ly_off').value || 0; };
+const lyOff = () => +$('#ly_off').value || 0;
+const applyOff = () => { if (lyRT && lib[cur]?.id === lyId) lyRT.off = lyOff(); };
+$('#ly_q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#ly_find').click(); } });
+$('#ly_off').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyOff(); } });
 $('#ly_off').oninput = applyOff;
-$('#ly_m').onclick = () => { $('#ly_off').value = (+$('#ly_off').value - .5).toFixed(1); applyOff(); };
-$('#ly_p').onclick = () => { $('#ly_off').value = (+$('#ly_off').value + .5).toFixed(1); applyOff(); };
+$('#ly_m').onclick = () => { $('#ly_off').value = (lyOff() - .5).toFixed(1); applyOff(); };
+$('#ly_p').onclick = () => { $('#ly_off').value = (lyOff() + .5).toFixed(1); applyOff(); };
 $('#ly_even').onclick = () => {
   lyCommit(); const d = audio.duration, n = W.length;
   if (!n || !isFinite(d)) return lyMsg('Add lyrics first.');
@@ -1442,7 +1621,7 @@ $('#ly_even').onclick = () => {
 const tapMsg = () => lyMsg(tapI < W.length ? `Line ${tapI + 1}/${W.length}: "${W[tapI].text}" — Enter: stamp · Bksp: undo · Space: pause` : 'All lines timed. Save to keep it.');
 function stampNext() {
   if (tapI < 0 || tapI >= W.length) return;
-  W[tapI].t = Math.max(0, +(audio.currentTime - (+$('#ly_off').value || 0) - .12).toFixed(2));    // .12 s = typical reaction time
+  W[tapI].t = Math.max(0, +(audio.currentTime - lyOff() - .12).toFixed(2));    // .12 s = typical reaction time
   tapI++; selI = Math.min(tapI, W.length - 1);
   if (tapI >= W.length) { renderLyList(W.length - 1); stopTap(true); lyMsg('All lines timed. Check them, then Save.'); }
   else { renderLyList(tapI); tapMsg(); }
@@ -1451,7 +1630,8 @@ function undoStamp() {
   if (tapI < 0) return;
   if (tapI > 0) tapI--;
   selI = tapI;
-  const prevT = tapI > 0 && W[tapI - 1].t != null ? W[tapI - 1].t : null;
+  W[tapI].t = null;
+  const prevT = tapI > 0 && W[tapI - 1].t != null ? W[tapI - 1].t + lyOff() : null;
   audio.currentTime = Math.max(0, prevT != null ? Math.min(audio.currentTime - 2, prevT) : audio.currentTime - 3);
   renderLyList(tapI); tapMsg();
 }
@@ -1460,7 +1640,7 @@ $('#ly_list').onclick = async e => {
   const i = +row.dataset.i, btn = e.target.closest('.ln');
   if (btn) {
     const delta = +btn.dataset.n;
-    if (W[i].t == null) W[i].t = Math.max(0, +(audio.currentTime - (+$('#ly_off').value || 0)).toFixed(2));
+    if (W[i].t == null) W[i].t = Math.max(0, +(audio.currentTime - lyOff()).toFixed(2));
     else W[i].t = Math.max(0, +(W[i].t + delta).toFixed(2));
     selI = i; renderLyList(i);
     lyMsg(`Line ${i + 1} set to ${stampOf(W[i].t)}.`);
@@ -1469,11 +1649,11 @@ $('#ly_list').onclick = async e => {
   selI = i;
   if (tapI >= 0) {
     tapI = i;
-    if (W[i].t != null) audio.currentTime = Math.max(0, W[i].t - 1.5);
-    else if (i > 0 && W[i - 1].t != null) audio.currentTime = Math.max(0, W[i - 1].t);
+    if (W[i].t != null) audio.currentTime = Math.max(0, W[i].t + lyOff() - 1.5);
+    else if (i > 0 && W[i - 1].t != null) audio.currentTime = Math.max(0, W[i - 1].t + lyOff());
     renderLyList(tapI); tapMsg();
   } else {
-    if (W[i].t != null) { await initAudio(); audio.currentTime = Math.max(0, W[i].t + (+$('#ly_off').value || 0)); }
+    if (W[i].t != null) { await initAudio(); audio.currentTime = Math.max(0, W[i].t + lyOff()); }
     renderLyList(i);
     lyMsg(`Selected line ${i + 1}/${W.length}. Click "▶ Tap timing" to stamp from here.`);
   }
@@ -1488,7 +1668,7 @@ $('#ly_tap').onclick = async () => {
   if (tapI === 0) audio.currentTime = 0;
   else {
     const anchor = W[tapI - 1]?.t ?? W[tapI]?.t;
-    if (anchor != null) audio.currentTime = Math.max(0, anchor - 1.5);
+    if (anchor != null) audio.currentTime = Math.max(0, anchor + lyOff() - 1.5);
   }
   audio.play();
   setTapUI(true); lyShow(tapI); tapMsg();
@@ -1543,17 +1723,19 @@ $('#l_st').value = S.bstyle || 'classic';
 $('#l_st').onchange = () => { S.bstyle = $('#l_st').value; keep(); };
 [['l_n', 'bars', 64], ['l_bw', 'bwidth', 82], ['l_s', 'sens', 70], ['l_g', 'glow', 60], ['l_ls', 'lsize', 100]].forEach(([id, k, d]) => { $('#' + id).value = S[k] ?? d; $('#' + id).oninput = () => { S[k] = +$('#' + id).value; keep(); }; });
 $('#l_w').value = S.wm || ''; $('#l_w').oninput = () => { S.wm = $('#l_w').value; keep(); };
-$('#l_f').value = S.font || '';
-$('#l_f').onchange = () => { const v = $('#l_f').value; if (v === 'MyFont') return $('#l_ff').click(); S.font = v; keep(); useFont(v); };
+$('#l_f').value = S.font || ''; $('#l_fb').hidden = S.font !== 'MyFont';
+$('#l_fb').onclick = () => $('#l_ff').click();
+$('#l_f').onchange = () => { const v = $('#l_f').value; $('#l_fb').hidden = v !== 'MyFont'; if (v === 'MyFont') return $('#l_ff').click(); S.font = v; keep(); useFont(v); };
 $('#l_ff').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return $('#l_f').value = S.font || '';
+  const f = e.target.files[0]; e.target.value = ''; if (!f) { $('#l_f').value = S.font || ''; $('#l_fb').hidden = S.font !== 'MyFont'; return; }
   try { await dbSet('font', f); fontsDone.delete('MyFont'); S.font = 'MyFont'; keep(); await useFont('MyFont'); } catch { alert('Could not use that font file.'); S.font = ''; }
-  $('#l_f').value = S.font || '';
+  $('#l_f').value = S.font || ''; $('#l_fb').hidden = S.font !== 'MyFont';
 };
 
 // ---------- Start ----------
 $('#theme').innerHTML = $('#e_th').innerHTML = Object.entries(THEMES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
-$('#vol').value = S.vol ?? .8;
+$('#vol').value = S.vol ?? .8; syncMuteUI();
+$('#shuf').classList.toggle('act', shuffle); syncRepUI();
 $('#ratio').value = S.ratio || '16:9';
 $('#qual').value = qkey();
 if (S.disc === undefined) S.disc = S.info !== false;
@@ -1565,12 +1747,17 @@ $('#lyr').checked = S.lyr !== false; $('#lmode').value = S.lmode || 'off'; $('#l
 useFont(S.font);
 setRatio();
 requestAnimationFrame(frame);
-if (!MOBILE && navigator.mediaSession) try { navigator.mediaSession.setActionHandler('previoustrack', () => next(-1)); navigator.mediaSession.setActionHandler('nexttrack', () => next(1)); } catch {}
+if (navigator.mediaSession) try {
+  navigator.mediaSession.setActionHandler('play', () => { initAudio(); audio.play().catch(() => {}); });
+  navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+  navigator.mediaSession.setActionHandler('previoustrack', () => next(-1));
+  navigator.mediaSession.setActionHandler('nexttrack', () => next(1));
+} catch {}
 (async () => {
   try { const m = await dbGet('meta'); lib = m?.tracks || []; lists = m?.lists || []; }
   catch (e) { alert('This browser is blocking local storage, so songs cannot be saved here (' + e.message + '). Try a normal (not private) window.'); }
   navigator.storage?.persist?.();                                    // ask the browser not to clear your library when space runs low
-  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname)) fetch('/api/ffmpeg').then(r => r.ok ? r.json() : null).then(j => { HAS_FFMPEG = !!j?.ffmpeg; }).catch(() => {});   // only the local server answers this
+  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$|^\[?::1\]?$/.test(location.hostname)) fetch('/api/ffmpeg').then(r => r.ok ? r.json() : null).then(j => { HAS_FFMPEG = !!j?.ffmpeg; }).catch(() => {});   // only the local server answers this
   await refresh();
   const li = S.last ? lib.findIndex(t => t.id === S.last.id) : -1;
   if (li >= 0) play(li, { auto: false, at: S.last.t });              // bring back the last song, paused, at the same spot

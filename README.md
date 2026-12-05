@@ -8,11 +8,11 @@ Clearing the site's data in your browser deletes the library. The library is per
 
 ## Features
 
-- **Audio & Video import:** Supports both audio (`.mp3`, `.wav`, `.flac`, `.ogg`, `.m4a`, etc.) and video (`.mp4`, `.webm`, `.mov`, `.mkv`, etc.). Imported videos are scanned for title, artist, album cover (for the spinning vinyl), BPM, and genre just like audio, while the video plays in sync as the background (toggleable with **Video bg**).
-- **Playlists & library:** Drag to reorder, search + sort, duplicate check, backup/restore to one `.avlib` file, remembers your last song and position.
-- **Customizable visualizer:** Separate **Disc**, **Info**, **Video bg**, and **Lyrics** toggles; 16:9 / 9:16 / 1:1 shapes; 7 horizontal bar styles (**Classic**, **Rounded glow**, **Mirrored**, **Smooth wave**, **LED blocks**, **Floating peaks**, **Glowing dots**), bar count, width, sensitivity, glow, custom font, and watermark.
-- **Lyrics:** Found online (LRCLIB), imported (`.lrc` / `.txt`), or pasted, edited and timed by tapping; smooth progressive karaoke highlight under the bars, plus optional Romaji (background Web Worker) or English translation second line.
-- **MP4 export:** Export the full song or a selected section with fade in/out and live progress. Phones default to a light 480p30 preview/export; PCs default to 720p60.
+- **Audio & Video import:** Supports both audio (`.mp3`, `.wav`, `.flac`, `.ogg`, `.m4a`, etc.) and video (`.mp4`, `.webm`, `.mov`, `.mkv`, etc.) via button or full-window drag-and-drop. Imported videos are scanned for title, artist, album cover (for the spinning vinyl), BPM, and genre just like audio, while the video plays in sync as the background (toggleable with **Video bg**).
+- **Playlists & library:** Drag to reorder, search + sort, duration & synced-lyrics (`♪`) badges, duplicate check, backup/restore to one `.avlib` file, **Repeat** (`off` / `all` / `Repeat 1`) + **Shuffle** with history, lock-screen media controls with cover art (desktop & mobile), `?` keyboard shortcuts, and remembers your last song and position.
+- **Customizable visualizer:** 4096-FFT framerate-independent bar physics, separate **Disc**, **Info**, **Video bg**, and **Lyrics** toggles, **Blur** & **Dim** sliders, 16:9 / 9:16 / 1:1 shapes, 7 horizontal bar styles (**Classic**, **Rounded glow**, **Mirrored**, **Smooth wave**, **LED blocks**, **Floating peaks**, **Glowing dots**), bar count/width/sensitivity/glow, lyrics size, custom font, watermark, and thumbnail previews in **Edit**.
+- **Lyrics:** Found online (LRCLIB), imported (`.lrc` / `.txt`), or pasted; interactive **Timing list** with auto-scroll, click-to-jump, `±0.1s` nudge, and **Tap timing** (Undo/Rewind/Pause & resume from any line); smooth progressive karaoke highlight under the bars, plus optional 2nd line (Romaji via Web Worker or English) and selectable 3rd language line.
+- **MP4 export:** Export the full song or a selected section (shown on the seek bar) with fade in/out, playback locks while recording, and live progress. Phones default to a light 480p30 preview/export; PCs default to 720p60.
 
 ## Run locally
 
@@ -34,9 +34,9 @@ To open it from your phone on the same Wi-Fi: `HOST=0.0.0.0 npm start`.
 | File | What it does |
 | --- | --- |
 | `public/index.html` | the whole app (player, playlists, visualizer, lyrics, export) |
-| `public/analyzer.js` | tempo + genre guess for each track |
+| `public/analyzer.js` | tempo + genre guess for each track (also runs as a Web Worker) |
 | `public/romaji-worker.js` | background Web Worker for Japanese dictionary loading & tokenization |
-| `public/mp4fix.js` | fixes the wrong durations phones write into MP4 exports |
+| `public/mp4fix.js` | fixes wrong durations and A/V start offsets in fragmented MP4 exports |
 | `lib/music.js`, `api/*.js` | tiny stateless helpers: song info, album art, lyrics lookup, translation |
 | `server.js` | local server for `npm start` |
 | `vercel.json` | Vercel settings |

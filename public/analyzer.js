@@ -51,7 +51,7 @@
       let fl = 0;
       for (let k = 1; k < half; k++) {
         const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]); mag[k] = m;
-        const l = Math.log1p(m), d = l - prev[k]; if (d > 0) fl += d; prev[k] = l;
+        const l = Math.log1p(m), d = l - prev[k]; if (f > 0 && d > 0) fl += d; prev[k] = l;
       }
       flux[f] = fl;                                            // how much new sound appeared (onset strength)
       if (db[f] < -60) continue;                               // ignore silence for the spectrum stats
@@ -64,8 +64,8 @@
       const n = e4 - e2;
       flatSum += Math.exp(lg / n) / (am / n + 1e-9); flatN++;
     }
-    if (!flatN) return null;
     const total = sB + sL + sM + sH;
+    if (!flatN || total <= 0) return null;
 
     // loudness level and how much it moves second to second
     const live = Array.from(db).filter(v => v > -60);
@@ -128,7 +128,7 @@
         if (ac[hb] >= 0.7 * ac[bestL] && 60 * fps / hb <= 190) bestL = hb;
       }
       const a = ac[bestL - 1], b = ac[bestL], c = ac[bestL + 1], den = 2 * (a - 2 * b + c);
-      const lag = bestL + (den ? Math.max(-1, Math.min(1, (a - c) / den)) : 0);   // sub-frame precision
+      const lag = bestL + (den < 0 ? Math.max(-1, Math.min(1, (a - c) / den)) : 0);   // sub-frame precision (only for local maxima)
       bpm = 60 * fps / lag;
       pulse = Math.max(0, Math.min(1, b));                     // how steady/strong the beat is
       if (pulse < 0.08) bpm = null;                            // no steady beat -> no BPM
@@ -173,4 +173,10 @@
 
   exports.GENRES = GENRES;
   exports.analyze = analyze;
+  if (typeof importScripts === 'function') {
+    self.onmessage = ({ data }) => {
+      try { self.postMessage({ id: data.id, res: analyze(data.samples, data.sr) }); }
+      catch { self.postMessage({ id: data.id, res: null }); }
+    };
+  }
 })(typeof module !== 'undefined' && module.exports ? module.exports : (self.Analyzer = {}));

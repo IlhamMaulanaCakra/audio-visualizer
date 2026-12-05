@@ -6,7 +6,7 @@ const CDNS = [
 ];
 
 const TOTAL_FILES = 12;
-let loadedCount = 0;
+let loadedCount = 0, activeRun = 0;
 
 // Patch XMLHttpRequest.prototype.open so:
 // 1. Any collapsed protocol slash from path.join ("https:/...") is repaired to "https://..."
@@ -16,7 +16,9 @@ XMLHttpRequest.prototype.open = function (method, url, ...rest) {
   if (typeof url === 'string') {
     url = url.replace(/^(https?):\/(?!\/)/i, '$1://');
     if (url.endsWith('.dat.gz')) {
+      const run = activeRun;
       this.addEventListener('load', () => {
+        if (run !== activeRun || this.status < 200 || this.status >= 300) return;
         loadedCount++;
         self.postMessage({ type: 'progress', done: Math.min(loadedCount, TOTAL_FILES), total: TOTAL_FILES });
         if (loadedCount >= TOTAL_FILES) self.postMessage({ type: 'progress', phase: 'parse' });
@@ -30,6 +32,7 @@ let tokenizer = null, initP = null;
 
 function buildWithCdn(cdn) {
   return new Promise((ok, no) => {
+    activeRun++;
     loadedCount = 0;
     try {
       if (!self.kuromoji) importScripts(cdn.js);
