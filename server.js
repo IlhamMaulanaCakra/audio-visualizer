@@ -25,6 +25,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/ffmpeg') { await ffReady; res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ ffmpeg: hasFfmpeg })); }
     if (req.method === 'GET' && p === '/api/itunes') return music.itunes(req, res);
     if (req.method === 'GET' && p === '/api/art') return music.art(req, res);
+    if (req.method === 'GET' && p === '/api/artist') return music.artist(req, res);
     if (req.method === 'GET' && p === '/api/lyrics') return music.lyrics(req, res);
     if (req.method === 'GET' && p === '/api/translate') return music.translate(req, res);
 

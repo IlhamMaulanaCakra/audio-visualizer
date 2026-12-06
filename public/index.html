@@ -118,7 +118,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <button id="imp" class="on">+ Import audio / video</button>
     <div id="plbar"><select id="pl" title="Playlist"></select><button id="pl_new" title="New playlist">＋</button><button id="pl_ren" title="Rename playlist">✎</button><button id="pl_del" title="Delete playlist">🗑</button></div>
     <div class="row2"><input id="sf" type="search" placeholder="Search songs…"><select id="sort" title="Sort (all songs view)"><option value="added">Added</option><option value="title">Title</option><option value="artist">Artist</option><option value="bpm">BPM</option></select></div>
-    <div class="row2"><button id="bk" title="Save your whole library to one file">Backup</button><button id="rs" title="Load a backup file">Restore</button></div>
+    <div class="row2"><button id="bk" title="Save your whole library to one file">Backup</button><button id="rs" title="Load a backup file">Restore</button><button id="fix_all" title="Auto-correct titles/artists and fetch missing covers &amp; artist pictures for all songs">Auto-fix all</button></div>
     <div id="msg" aria-live="polite"></div>
   </header>
   <div id="list"></div>
@@ -145,7 +145,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
       <label title="Show video in the background (off = cover or theme background)"><input type="checkbox" id="vbg"> Video bg</label>
       <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Second line under the lyrics"><option value="off">2nd line: off</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><select id="l3" title="Third language line under the lyrics"><option value="off">3rd line: off</option><option value="id">3rd: Indonesian</option><option value="en">3rd: English</option><option value="ja">3rd: Japanese</option><option value="ko">3rd: Korean</option><option value="zh-CN">3rd: Chinese</option><option value="ms">3rd: Malay</option><option value="es">3rd: Spanish</option><option value="fr">3rd: French</option><option value="de">3rd: German</option><option value="th">3rd: Thai</option><option value="vi">3rd: Vietnamese</option><option value="tl">3rd: Filipino</option><option value="ar">3rd: Arabic</option><option value="ru">3rd: Russian</option></select><button id="lyb">Lyrics…</button>
       <span class="sp"></span>
-      <button id="edit">Edit</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button><button id="helpb" title="Keyboard shortcuts (?)">?</button>
+      <button id="edit">Edit</button><button id="elay" title="Drag and resize Disc, Bars, Lyrics, and Info directly on the canvas">Edit layout</button><button id="elrst" title="Reset layer positions &amp; sizes for this aspect ratio" hidden>Reset</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button><button id="helpb" title="Keyboard shortcuts (?)">?</button>
     </div>
     <div class="row">
       <span title="Export only a section of the song. Leave empty for the whole song. Format m:ss">Export from</span><input class="tin" id="xs" placeholder="0:00"><button class="tb" id="xs_set" title="Use the current time">⏺</button>
@@ -154,11 +154,16 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
       <label><input type="checkbox" id="fade"> Fade in/out</label>
     </div>
     <div id="st" aria-live="polite"></div>
-    <details id="look"><summary>Look (bars, font, watermark)</summary>
+    <details id="look"><summary>Look (bars, sizes, presets, font, watermark)</summary>
       <div class="row">
-        <label>Style <select id="l_st"><option value="classic">Classic</option><option value="pill">Rounded glow</option><option value="mirror">Mirrored</option><option value="wave">Smooth wave</option><option value="blocks">LED blocks</option><option value="peaks">Floating peaks</option><option value="dots">Glowing dots</option></select></label>
+        <label>Preset <select id="l_pre"></select></label><button type="button" id="l_psave">Save preset…</button><button type="button" id="l_pdel" disabled>Delete</button>
+        <label>Style <select id="l_st"><option value="classic">Classic</option><option value="pill">Rounded glow</option><option value="mirror">Mirrored</option><option value="wave">Smooth wave</option><option value="mwave">Mirrored wave</option><option value="aurora">Aurora waves</option><option value="blocks">LED blocks</option><option value="peaks">Floating peaks</option><option value="dots">Glowing dots</option><option value="outline">Neon outline</option><option value="split">Split bars</option></select></label>
+        <label>Disc style <select id="l_dst"><option value="vinyl">Classic vinyl</option><option value="cd">Full cover CD</option><option value="card">Square cover</option></select></label>
         <label>Bars <input id="l_n" type="range" min="24" max="96" step="2"></label>
         <label>Width <input id="l_bw" type="range" min="30" max="100"></label>
+        <label>Bars size <input id="l_bs" type="range" min="50" max="160"></label>
+        <label>Bars opacity <input id="l_op" type="range" min="10" max="100"></label>
+        <label>Disc size <input id="l_ds" type="range" min="50" max="160"></label>
         <label>Sensitivity <input id="l_s" type="range" min="50" max="200"></label>
         <label>Glow <input id="l_g" type="range" min="0" max="100"></label>
         <label>Lyrics size <input id="l_ls" type="range" min="60" max="150"></label>
@@ -302,50 +307,78 @@ async function readTags(file) {  // title / artist / cover from ID3v2.3 / 2.4 ta
   }
   return out;
 }
+const cleanMeta = s => (s || '').normalize('NFKC')
+  .replace(/\s+-\s+Topic$/i, '').replace(/\s+VEVO$/i, '')
+  .replace(/[(\[【「（][^)\]】」）]*(official|lyric|audio|video|mv|pv|ncs|release|free|download|visuali[sz]er|hq|hd|4k|1080p|720p|320\s*kbps|remaster|off\s*vocal|instrumental|full\s*ver|公式|歌詞|歌ってみた)[^)\]】」）]*[)\]】」）]/gi, '')
+  .replace(/\s+/g, ' ').trim();
 function guess(name) {           // "Artist - Title (NCS Release)" -> { artist, title }
-  const s = name.split(' | ')[0].replace(/_/g, ' ').replace(/^\s*\d{1,3}\s*[.\-)]\s+/, '')
-    .replace(/[(\[][^)\]]*(official|lyric|audio|video|mv|ncs|release|free|download|visuali[sz]er|hq|hd|4k|1080p|720p|remaster)[^)\]]*[)\]]/gi, '')
-    .replace(/\s+/g, ' ').trim();
+  const s = cleanMeta(name.normalize('NFKC').split(/\s+[|｜]\s+/)[0].replace(/_/g, ' ').replace(/^\s*\d{1,3}\s*[.\-)]\s+/, '').replace(/\s*[–—－]\s*/g, ' - '));
   const i = s.indexOf(' - ');
-  return i > 0 ? { artist: s.slice(0, i).trim(), title: s.slice(i + 3).trim(), split: true } : { artist: '', title: s };
+  if (i > 0) return { artist: cleanMeta(s.slice(0, i)), title: cleanMeta(s.slice(i + 3)), split: true };
+  const j = s.indexOf(' / ');
+  if (j > 0) return { title: cleanMeta(s.slice(0, j)), artist: cleanMeta(s.slice(j + 3)), split: true };
+  return { artist: '', title: s };
 }
-const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-async function itunes(title, artist) {   // through the tiny /api/itunes helper (Apple's free search); only the title + artist text is sent
+const norm = s => (s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+function sim(a, b) {
+  if (!a || !b) return 0;
+  if (a.includes(b) || b.includes(a)) return 1;
+  if (a.length < 2 || b.length < 2) return 0;
+  const bg = new Map();
+  for (let i = 0; i < a.length - 1; i++) { const k = a.slice(i, i + 2); bg.set(k, (bg.get(k) || 0) + 1); }
+  let hit = 0;
+  for (let i = 0; i < b.length - 1; i++) { const k = b.slice(i, i + 2), c = bg.get(k) || 0; if (c > 0) { bg.set(k, c - 1); hit++; } }
+  return (2 * hit) / (a.length + b.length - 2);
+}
+async function itunes(title, artist) {   // through the tiny /api/itunes helper (Apple + Deezer fallback); only the title + artist text is sent
   if (!norm(title)) return null;
   try {
     const r = await fetch('/api/itunes?term=' + encodeURIComponent((artist + ' ' + title).trim()));
     if (!r.ok) return null;
-    const nt = norm(title), na = norm(artist);
-    const hit = ((await r.json()).results || []).find(x => {
+    const nt = norm(title), na = norm(artist), list = (await r.json()).results || [];
+    const hit = list.find(x => {
       const t = norm(x.trackName), a = norm(x.artistName);
-      return t && (t.includes(nt) || nt.includes(t)) && (!na || a.includes(na) || na.includes(a));   // must really match, no random results
-    });
-    return hit && { title: hit.trackName, artist: hit.artistName, art: (hit.artworkUrl100 || '').replace('100x100bb', '600x600bb') };
+      return t && (t.includes(nt) || nt.includes(t)) && (!na || a.includes(na) || na.includes(a));
+    }) || list.find(x => sim(norm(x.trackName), nt) >= .55 && (!na || sim(norm(x.artistName), na) >= .45));
+    if (!hit) return null;
+    const rawArt = hit.artworkUrl100 || '';
+    const art = rawArt.includes('100x100bb') ? rawArt.replace('100x100bb', '600x600bb') : rawArt;
+    const art1200 = rawArt.includes('100x100bb') ? rawArt.replace('100x100bb', '1200x1200bb') : rawArt;
+    return { title: hit.trackName, artist: hit.artistName, art, art1200 };
   } catch { return null; }
 }
 async function pic(url) {
+  if (!url) return null;
   try { const r = await fetch('/api/art?u=' + encodeURIComponent(url)); const b = r.ok ? await r.blob() : null; return b && b.size > 500 ? b : null; } catch { return null; }
 }
-async function autofill(t, file, dryRun = false) {       // fills title, artist and cover of a song (or stages them when dryRun = true)
+async function artistPic(name) {
+  if (!norm(name)) return null;
+  try { const r = await fetch('/api/artist?name=' + encodeURIComponent(name)); if (!r.ok) return null; const j = await r.json(); return j.picture ? pic(j.picture) : null; } catch { return null; }
+}
+async function autofill(t, file, dryRun = false) {       // auto-corrects title/artist & fetches disc cover + artist PFP
   file = file || await dbGet(t.id + ':file');
   const tag = await readTags(file).catch(() => ({})), g = guess(t.name || t.title);
-  let title = tag.title || g.title, artist = tag.artist || g.artist, art = tag.pic, online = false;
-  if (!tag.title || !tag.artist || !art) {                               // search online only for what the file does not already tell us
-    let hit = await itunes(title, artist);
-    if (!hit && g.split && !tag.title && !tag.artist) hit = await itunes(artist, title);   // maybe it was "Title - Artist"
-    if (hit) {
-      online = true;
-      if (!tag.title) title = hit.title;
-      if (!tag.artist) artist = hit.artist;
-      if (!art) art = await pic(hit.art);
-    }
+  let title = cleanMeta(tag.title) || g.title, artist = cleanMeta(tag.artist) || g.artist, art = tag.pic, online = false;
+  let hit = await itunes(title, artist);
+  if (!hit && g.split && !tag.title && !tag.artist) hit = await itunes(artist, title);   // maybe it was "Title - Artist"
+  if (hit) {
+    online = true;
+    title = hit.title;
+    artist = hit.artist;
+    if (!art) art = (await pic(hit.art1200)) || (await pic(hit.art));
+  }
+  let avArt = null;
+  if (artist) {
+    const existingAv = await dbGet(akey({ id: t.id, artist })).catch(() => null);
+    if (!existingAv) avArt = await artistPic(artist);
   }
   if (!dryRun) {
     if (title) t.title = title;
     if (artist) t.artist = artist;
     if (art) { await dbSet(t.id + ':cover', art); t.cover = true; }
+    if (avArt && artist) await dbSet(akey({ id: t.id, artist }), avArt);
   }
-  return { tags: !!(tag.title || tag.artist || tag.pic), online, title, artist, art };
+  return { tags: !!(tag.title || tag.artist || tag.pic), online, title, artist, art, avArt };
 }
 
 // ---------- Genre palettes. ONE visualizer design for every song; the genre only changes the colors and reaction speed.
@@ -679,14 +712,14 @@ $('#vbg').onchange = () => {
 $('#theme').onchange = () => { const t = lib[cur]; if (t) { t.theme = $('#theme').value; saveMeta(); } };
 
 // ---------- Edit dialog ----------
-const dlg = $('#ed'); let editId, editFoundArt = null, editPrevs = [];
+const dlg = $('#ed'); let editId, editFoundArt = null, editFoundAv = null, editPrevs = [];
 const clearEditPrevs = () => { editPrevs.forEach(u => URL.revokeObjectURL(u)); editPrevs = []; for (const id of ['e_cp', 'e_avp', 'e_bp']) { const im = $('#' + id); im.classList.remove('on'); im.removeAttribute('src'); } };
 const setEditPrev = (id, blob) => { if (!blob) return; const u = URL.createObjectURL(blob); editPrevs.push(u); const im = $('#' + id); im.src = u; im.classList.add('on'); };
 const syncColorPickers = () => { $('#e_c1').disabled = $('#e_c2').disabled = !$('#e_uc').checked; };
 $('#e_uc').onchange = syncColorPickers;
 $('#edit').onclick = async () => {
   const t = lib[cur]; if (!t) return;
-  editId = t.id; editFoundArt = null; clearEditPrevs();
+  editId = t.id; editFoundArt = null; editFoundAv = null; clearEditPrevs();
   const th = t.theme || 'electronic';
   $('#e_t').value = t.title; $('#e_a').value = t.artist; $('#e_th').value = th; $('#e_th').dataset.was = th;
   $('#e_cc').checked = t.coverColors !== false; $('#e_bres').value = t.bgRes || 720;
@@ -709,12 +742,13 @@ $('#e_lk').onclick = async () => {
   if (!r) return $('#e_ls').textContent = 'Search failed.';
   if (r.title) $('#e_t').value = r.title;
   if (r.artist) $('#e_a').value = r.artist;
-  editFoundArt = r.art || null;
+  editFoundArt = r.art || null; editFoundAv = r.avArt || null;
   if (r.art) setEditPrev('e_cp', r.art);
-  $('#e_ls').textContent = (r.online ? 'Matched online' : r.tags ? 'Read from file tags (no online match)' : 'No online match, used file name') + (r.art ? ' · cover ready (click Save)' : ' · no cover found');
+  if (r.avArt) setEditPrev('e_avp', r.avArt);
+  $('#e_ls').textContent = (r.online ? 'Matched online' : r.tags ? 'Read from file tags (no online match)' : 'No online match, used file name') + (r.art ? ' · cover ready' : '') + (r.avArt ? ' · artist PFP ready' : '') + ' (click Save)';
 };
 dlg.onclose = async () => {
-  const artStaged = editFoundArt; editFoundArt = null; clearEditPrevs();
+  const artStaged = editFoundArt, avStaged = editFoundAv; editFoundArt = editFoundAv = null; clearEditPrevs();
   if (dlg.returnValue !== 'ok') return;
   const t = lib.find(x => x.id === editId); if (!t) return;
   const title = $('#e_t').value.trim(), f = $('#e_c').files[0], fb = $('#e_b').files[0], fav = $('#e_av').files[0];
@@ -725,7 +759,7 @@ dlg.onclose = async () => {
   if ($('#e_rd').checked) { t.theme = null; t.analysis = null; tried.delete(t.id); }
   try {
     if (f) { await dbSet(t.id + ':cover', f); t.cover = true; } else if ($('#e_rc').checked) { await dbDel(t.id + ':cover'); t.cover = false; } else if (artStaged) { await dbSet(t.id + ':cover', artStaged); t.cover = true; }
-    if (fav) await dbSet(akey(t), fav); else if ($('#e_rav').checked) { await dbDel(akey(t)); await dbDel(t.id + ':avatar'); }
+    if (fav) await dbSet(akey(t), fav); else if ($('#e_rav').checked) { await dbDel(akey(t)); await dbDel(t.id + ':avatar'); } else if (avStaged) await dbSet(akey(t), avStaged);
     if (fb) { await dbSet(t.id + ':bg', fb); t.bg = isVideo(fb) ? 'video' : 'image'; warned.delete(t.id); } else if ($('#e_rb').checked) { await dbDel(t.id + ':bg'); t.bg = null; }
   } catch (e) { alert('Could not save the image or video in this browser (' + (e.name === 'QuotaExceededError' ? 'not enough storage space' : e.message) + ').'); }
   await saveMeta(); await refresh();
@@ -843,6 +877,22 @@ async function restore(file) {
 $('#bk').onclick = backup;
 $('#rs').onclick = () => $('#rfile').click();
 $('#rfile').onchange = e => { restore(e.target.files[0]); e.target.value = ''; };
+$('#fix_all').onclick = async () => {
+  if (!lib.length) return say('Import some songs first.');
+  const b = $('#fix_all'); b.disabled = true;
+  let n = 0;
+  try {
+    for (let i = 0; i < lib.length; i++) {
+      const t = lib[i];
+      say(`Auto-fixing ${i + 1}/${lib.length}: ${t.title}…`);
+      const r = await autofill(t).catch(() => null);
+      if (r && (r.online || r.art || r.avArt)) n++;
+    }
+    await saveMeta(); await refresh();
+    if (cur >= 0 && lib[cur]) { loadImages(lib[cur]); syncTheme(); setSession(lib[cur]); }
+    say(`Auto-fix finished: updated ${n}/${lib.length} track(s).`);
+  } finally { b.disabled = false; }
+};
 
 let dragDepth = 0;
 addEventListener('dragenter', e => { if (e.dataTransfer?.types?.includes('Files')) { dragDepth++; $('#drop').classList.add('on'); } });
@@ -929,11 +979,12 @@ $('#exp').onclick = async () => {
     const mime = rec?.mimeType || MP4 || WEBM; rec = null; audio.pause(); finish();
     expUI(HAS_FFMPEG ? 'Converting…' : 'Saving…'); $('#exp').disabled = true; $('#st').textContent = HAS_FFMPEG ? 'Converting to a clean MP4…' : '';
     const raw = new Blob(parts, { type: mime });
+    const expName = t.artist?.trim() ? `${t.title} - ${t.artist.trim()}` : t.title;
     // Only when you run the app locally with ffmpeg installed: re-encode to a clean constant-frame-rate H.264 + AAC MP4 (what video editors like best)
     const r = HAS_FFMPEG ? await fetch('/api/convert?fps=' + q.fps, { method: 'POST', body: raw }).catch(() => null) : null;
-    if (r?.ok) download(await r.blob(), t.title, 'mp4');
-    else if (MP4) download(await mp4fix(raw).catch(() => raw), t.title, 'mp4');   // the browser's own H.264 MP4, rewritten with correct durations (phones write wrong ones)
-    else { download(raw, t.title, 'webm'); alert('This browser cannot record MP4 directly, so the video was saved as .webm. Use Chrome or Edge for MP4.'); }
+    if (r?.ok) download(await r.blob(), expName, 'mp4');
+    else if (MP4) download(await mp4fix(raw).catch(() => raw), expName, 'mp4');   // the browser's own H.264 MP4, rewritten with correct durations (phones write wrong ones)
+    else { download(raw, expName, 'webm'); alert('This browser cannot record MP4 directly, so the video was saved as .webm. Use Chrome or Edge for MP4.'); }
     $('#exp').disabled = false; expUI('Export MP4'); $('#st').textContent = '';
     if (hid) alert('The tab was in the background while recording, so the video may have frozen parts. Keep this tab open and in front next time.');
   };
@@ -987,22 +1038,50 @@ async function useFont(name) {   // Google fonts load when first chosen; "MyFont
     document.head.append(l);
   } catch {}
 }
-function layout(w, h) {          // where everything sits; reclaims space when Disc or Info are hidden
+const layOf = () => (S.lay && S.lay[S.ratio || '16:9']) || {};
+const ensureLay = k => {
+  const r = S.ratio || '16:9';
+  S.lay = S.lay || {}; S.lay[r] = S.lay[r] || {};
+  return S.lay[r][k] || (S.lay[r][k] = { dx: 0, dy: 0, s: 1 });
+};
+function layout(w, h) {          // where everything sits; applies size sliders & per-ratio layer overrides
   const u = Math.min(w, h) / 100, wide = w / h > 1.3, tall = h > w * 1.3, lx = .03 * w, showDisc = S.disc !== false, showInfo = S.info !== false;
-  const isz = wide || tall ? Math.min(.11 * h, .12 * w) : Math.min(.1 * h, .12 * w);
+  const lay = layOf(), bs = (S.bsize ?? 100) / 100 * (lay.bars?.s || 1), ds = (S.dsize ?? 100) / 100 * (lay.disc?.s || 1);
+  const isz = (wide || tall ? Math.min(.11 * h, .12 * w) : Math.min(.1 * h, .12 * w)) * (lay.info?.s || 1);
   const ly = showInfo ? (wide ? .82 * h : tall ? .865 * h : .85 * h) : .96 * h;
-  const L = { u, w, h, wide, isz, lx, ly, tx: lx + isz + (wide ? .02 : .03) * w };
+  const L = { u, w, h, wide, isz, lx, ly, tx: lx + isz + (wide ? .02 : .03) * w, lys: lay.lyrics?.s || 1 };
   L.iy = L.ly + (wide ? .015 : tall ? .018 : .012) * h;
   if (wide) {
     const by = showInfo ? .62 * h : .70 * h;
-    Object.assign(L, showDisc ? { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by, bh: .44 * h } : { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .06 * w, bw: .88 * w, by, bh: .48 * h });
+    Object.assign(L, { R: .20 * h, dx: .14 * w, dy: .42 * h, bx: .28 * w, bw: .69 * w, by, bh: .44 * h });
   } else {
     const R = Math.min(.26 * w, .17 * h), dy = .07 * h + R, by = (showInfo ? (tall ? .70 : .66) : (tall ? .76 : .73)) * h;
-    const bh = showDisc ? Math.min(.32 * h, by - (dy + R * 1.15) - .02 * h) : Math.min(.46 * h, by - .08 * h);
+    const bh = Math.min(.32 * h, by - (dy + R * 1.15) - .02 * h);
     Object.assign(L, { R, dx: w / 2, dy, bx: .06 * w, bw: .88 * w, by, bh });
   }
   L.sy0 = L.by + Math.min(L.bh * .22, .085 * h) + L.u * 1.4; L.sy1 = L.ly - L.u * 1.2;       // lyrics strip: room for 1-3 lines right under the bars
-  L.lcx = wide && showDisc ? L.bx + L.bw / 2 : w / 2; L.lmax = wide && showDisc ? L.bw * .98 : w * .9;
+  L.lcx = wide ? L.bx + L.bw / 2 : w / 2; L.lmax = wide ? L.bw * .98 : w * .9;
+
+  // Apply Disc / Bars / Lyrics / Info layer offsets & scales
+  L.R *= ds;
+  if (lay.disc) { L.dx += (lay.disc.dx || 0) * w; L.dy += (lay.disc.dy || 0) * h; }
+  const bcx = L.bx + L.bw / 2;
+  L.bw *= bs; L.bh *= bs; L.bx = bcx - L.bw / 2;
+  if (lay.bars) { L.bx += (lay.bars.dx || 0) * w; L.by += (lay.bars.dy || 0) * h; }
+  if (lay.lyrics) {
+    const dly = (lay.lyrics.dy || 0) * h, lh = (L.sy1 - L.sy0) * L.lys;
+    L.sy0 += dly; L.sy1 = L.sy0 + lh; L.lcx += (lay.lyrics.dx || 0) * w;
+  }
+  if (lay.info) {
+    const dlx = (lay.info.dx || 0) * w, dly = (lay.info.dy || 0) * h;
+    L.lx += dlx; L.tx += dlx; L.ly += dly; L.iy += dly;
+  }
+  L.boxes = {
+    disc: { x: L.dx - L.R, y: L.dy - L.R, w: L.R * 2, h: L.R * 2 },
+    bars: { x: L.bx, y: L.by - L.bh, w: L.bw, h: L.bh },
+    lyrics: { x: L.lcx - L.lmax / 2, y: L.sy0, w: L.lmax, h: Math.max(24, L.sy1 - L.sy0) },
+    info: { x: L.lx, y: L.ly, w: Math.min(w - L.lx * 2, w * .6), h: (L.iy - L.ly) + L.isz }
+  };
   return L;
 }
 
@@ -1013,9 +1092,9 @@ function themeFor(t) {           // your own colors > the cover's colors > the g
 }
 
 let PK = new Float32Array(128);
-function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, pill, mirror, wave, blocks, peaks, dots
+function drawBars(g, L, th, light, step) {   // bar styles: classic, pill, mirror, wave, mwave, aurora, blocks, peaks, dots, outline, split
   const style = S.bstyle || 'classic', n = S.bars || 64, raw = bands(n);
-  const v = style === 'pill' || style === 'wave' || style === 'dots' ? raw.map((x, i) => (raw[i - 1] ?? x) * .15 + x * .7 + (raw[i + 1] ?? x) * .15) : raw;
+  const v = style === 'pill' || style === 'wave' || style === 'mwave' || style === 'aurora' || style === 'dots' ? raw.map((x, i) => (raw[i - 1] ?? x) * .15 + x * .7 + (raw[i + 1] ?? x) * .15) : raw;
   let mx = 0; for (const x of v) mx = Math.max(mx, x);
   const agcUp = 1 - Math.pow(.75, step), agcDn = Math.pow(.995, step);
   agc = Math.max(.45, mx > agc ? agc + (mx - agc) * agcUp : agc * agcDn);   // framerate-independent auto-gain
@@ -1026,6 +1105,84 @@ function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, 
   if (PK.length < n) PK = new Float32Array(n);
   for (let i = 0; i < n; i++) PK[i] = Math.max(norm[i], PK[i] - .012 * step);
 
+  const baseA = Math.max(.1, Math.min(1, (S.bop ?? 100) / 100));
+  g.save();
+  g.globalAlpha = baseA;
+  try {
+  if (style === 'aurora') {
+    const layers = [
+      { k: 1, col: th.c[0], a: .55, lw: 2.6 },
+      { k: .76, col: th.c[1], a: .42, lw: 2.0 },
+      { k: .52, col: '#ffffff', a: .28, lw: 1.5 }
+    ];
+    for (const lay of layers) {
+      const pts = norm.map((x, i) => ({ x: L.bx + (i / (n - 1)) * L.bw, y: L.by - Math.max(2, x * L.bh * lay.k) }));
+      const trace = () => {
+        g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
+        for (let i = 0; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+        g.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      };
+      const fg = g.createLinearGradient(0, L.by - L.bh * lay.k, 0, L.by);
+      fg.addColorStop(0, lay.col + '55'); fg.addColorStop(1, lay.col + '05');
+      g.globalAlpha = baseA * lay.a;
+      trace(); g.lineTo(L.bx + L.bw, L.by); g.lineTo(L.bx, L.by); g.closePath();
+      g.fillStyle = fg; g.fill();
+      g.globalAlpha = baseA * Math.min(1, lay.a + .35);
+      g.strokeStyle = lay.col; g.lineWidth = Math.max(1.5, L.u * .2 * lay.lw); g.lineJoin = 'round'; g.lineCap = 'round';
+      g.shadowColor = lay.col; g.shadowBlur = light ? 0 : glow * L.u * 2.2;
+      trace(); g.stroke();
+      g.shadowBlur = 0;
+    }
+    g.globalAlpha = baseA * .55; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH);
+    return;
+  }
+
+  if (style === 'mwave') {
+    const cy = L.by - L.bh * .42, mh = L.bh * .55;
+    const trace = sign => {
+      const pts = norm.map((x, i) => ({ x: L.bx + (i / (n - 1)) * L.bw, y: cy + sign * Math.max(2, x * mh) }));
+      g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
+      for (let i = 0; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+      g.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      return pts;
+    };
+    const fg = g.createLinearGradient(0, cy - mh, 0, cy + mh);
+    fg.addColorStop(0, th.c[0] + '88'); fg.addColorStop(.5, th.c[1] + '22'); fg.addColorStop(1, th.c[0] + '88');
+    trace(-1); g.lineTo(L.bx + L.bw, cy); g.lineTo(L.bx, cy); g.closePath(); g.fillStyle = fg; g.fill();
+    trace(1); g.lineTo(L.bx + L.bw, cy); g.lineTo(L.bx, cy); g.closePath(); g.fill();
+    g.strokeStyle = th.c[0]; g.lineWidth = Math.max(2, L.u * .4); g.lineJoin = 'round'; g.lineCap = 'round';
+    g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.4;
+    trace(-1); g.stroke(); trace(1); g.stroke();
+    g.shadowBlur = 0; g.globalAlpha = baseA * .4; g.fillStyle = '#fff'; g.fillRect(L.bx, cy - baseH / 2, L.bw, baseH); g.globalAlpha = baseA;
+    return;
+  }
+
+  if (style === 'outline') {
+    const hs = norm.map(x => Math.max(3, x * L.bh)), lw = Math.max(1.5, Math.min(3, w * .18));
+    g.fillStyle = th.c[1] + '28'; g.strokeStyle = th.c[0]; g.lineWidth = lw;
+    g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.4;
+    g.beginPath();
+    hs.forEach((hh, i) => { const r = Math.min(w / 2, 4, hh); g.roundRect(x0 + i * slot, L.by - hh, w, hh, [r, r, 0, 0]); });
+    g.fill(); g.stroke();
+    g.shadowBlur = 0; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH);
+    return;
+  }
+
+  if (style === 'split') {
+    const hs = norm.map(x => Math.max(4, x * L.bh)), gap = Math.max(3, L.u * .6);
+    g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2;
+    g.fillStyle = th.c[1];
+    g.beginPath();
+    hs.forEach((hh, i) => { const b = Math.max(2, hh * .7 - gap); g.roundRect(x0 + i * slot, L.by - b, w, b, [2, 2, 0, 0]); });
+    g.fill();
+    g.fillStyle = th.c[0];
+    g.beginPath();
+    hs.forEach((hh, i) => { const topH = Math.max(2, hh * .3); g.roundRect(x0 + i * slot, L.by - hh, w, topH, [2, 2, 2, 2]); });
+    g.fill();
+    g.shadowBlur = 0; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH);
+    return;
+  }
+
   if (style === 'pill') {
     const minH = Math.max(3, w * .55), hs = norm.map(x => Math.max(minH, x * L.bh));
     const gr = g.createLinearGradient(0, L.by - L.bh, 0, L.by);
@@ -1035,7 +1192,7 @@ function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, 
     hs.forEach((hh, i) => { const r = Math.min(w / 2, hh); g.roundRect(x0 + i * slot, L.by - hh, w, hh, [r, r, 0, 0]); });
     g.fill();
     g.shadowBlur = 0;
-    g.globalAlpha = .55; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = 1;
+    g.globalAlpha = baseA * .55; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = baseA;
     return;
   }
 
@@ -1049,7 +1206,7 @@ function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, 
     hs.forEach((hh, i) => { const r = Math.min(w / 2, hh); g.roundRect(x0 + i * slot, cy - hh, w, hh * 2, r); });
     g.fill();
     g.shadowBlur = 0;
-    g.globalAlpha = .5; g.fillStyle = '#fff'; g.fillRect(L.bx, cy - baseH / 2, L.bw, baseH); g.globalAlpha = 1;
+    g.globalAlpha = baseA * .5; g.fillStyle = '#fff'; g.fillRect(L.bx, cy - baseH / 2, L.bw, baseH); g.globalAlpha = baseA;
     return;
   }
 
@@ -1072,7 +1229,7 @@ function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, 
     g.shadowColor = th.c[0]; g.shadowBlur = light ? 0 : glow * L.u * 2.6;
     g.stroke();
     g.shadowBlur = 0;
-    g.globalAlpha = .65; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = 1;
+    g.globalAlpha = baseA * .65; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = baseA;
     return;
   }
 
@@ -1095,7 +1252,7 @@ function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, 
       if (PK[i] > .06) g.roundRect(x0 + i * slot, L.by - (pk + 1) * sh - pk * gap, w, sh * .75, rad);
     }
     g.fill();
-    g.globalAlpha = .5; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by + 2, L.bw, baseH); g.globalAlpha = 1;
+    g.globalAlpha = baseA * .5; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by + 2, L.bw, baseH); g.globalAlpha = baseA;
     return;
   }
 
@@ -1138,7 +1295,7 @@ function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, 
     });
     g.fill();
     g.shadowBlur = 0;
-    g.globalAlpha = .55; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = 1;
+    g.globalAlpha = baseA * .55; g.fillStyle = th.c[0]; g.fillRect(L.bx, L.by, L.bw, baseH); g.globalAlpha = baseA;
     return;
   }
 
@@ -1158,22 +1315,54 @@ function drawBars(g, L, th, light, step) {   // horizontal bar styles: classic, 
       g.fillStyle = rg; g.beginPath(); hs.forEach((hh, i) => g.rect(x0 + i * slot, L.by + 3, w, Math.min(hh * .28, maxRef))); g.fill();
     }
   }
+  } finally { g.restore(); }
 }
 
-function drawDisc(g, L, th) {    // black vinyl with a colored halo; the label is the album cover and spins with the disc
-  const { dx, dy } = L, R = L.R * (1 + pulse * .02), hr = R * 1.2;
+function drawDisc(g, L, th) {    // vinyl, full-cover CD, or rounded-square cover with beat-reactive halo
+  const ds = S.dstyle || 'vinyl', { dx, dy } = L, R = L.R * (1 + pulse * .02), hr = R * 1.22;
+  const drawCover = (x, y, sz) => {
+    if (cover) { const s = Math.min(cover.width, cover.height); g.drawImage(cover, (cover.width - s) / 2, (cover.height - s) / 2, s, s, x, y, sz, sz); }
+    else { const lg = g.createLinearGradient(x, y, x + sz, y + sz); lg.addColorStop(0, th.c[0]); lg.addColorStop(1, th.c[1]); g.fillStyle = lg; g.fillRect(x, y, sz, sz); }
+  };
+  if (ds === 'card') {
+    const s = R * 1.85, rad = R * .16;
+    g.save(); g.translate(dx, dy);
+    g.shadowColor = th.c[0]; g.shadowBlur = R * (.18 + pulse * .25);
+    g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, rad); g.fillStyle = '#09090d'; g.fill();
+    g.shadowBlur = 0; g.save(); g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, rad); g.clip();
+    drawCover(-s / 2, -s / 2, s);
+    g.restore();
+    g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = Math.max(1.5, R * .018);
+    g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, rad); g.stroke();
+    g.restore();
+    return;
+  }
   const gl = g.createRadialGradient(dx, dy, R * .97, dx, dy, hr);   // halo, brighter on the beat
   gl.addColorStop(0, th.c[0]); gl.addColorStop(1, th.c[0] + '00');
   g.globalAlpha = .55 + pulse * .45; g.fillStyle = gl; g.beginPath(); g.arc(dx, dy, hr, 0, 7); g.fill(); g.globalAlpha = 1;
   g.save(); g.translate(dx, dy);
+  if (ds === 'cd') {
+    g.rotate(disc);
+    g.save(); g.beginPath(); g.arc(0, 0, R, 0, 7); g.clip();
+    drawCover(-R, -R, R * 2);
+    const sh = g.createLinearGradient(-R, -R, R, R);
+    sh.addColorStop(0, 'rgba(255,255,255,.16)'); sh.addColorStop(.45, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(255,255,255,.08)');
+    g.fillStyle = sh; g.fillRect(-R, -R, R * 2, R * 2);
+    g.restore();
+    g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = Math.max(1.5, R * .02);
+    g.beginPath(); g.arc(0, 0, R, 0, 7); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.arc(0, 0, R * .14, 0, 7); g.fill();
+    g.fillStyle = '#050507'; g.beginPath(); g.arc(0, 0, R * .065, 0, 7); g.fill();
+    g.restore();
+    return;
+  }
   g.fillStyle = '#050507'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
   g.rotate(disc);
   g.strokeStyle = 'rgba(255,255,255,.045)'; g.lineWidth = 1;
   for (let r = R * .46; r < R * .97; r += R * .05) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }   // grooves
   const lr = R * .42;
   g.save(); g.beginPath(); g.arc(0, 0, lr, 0, 7); g.clip();
-  if (cover) { const s = Math.min(cover.width, cover.height); g.drawImage(cover, (cover.width - s) / 2, (cover.height - s) / 2, s, s, -lr, -lr, lr * 2, lr * 2); }
-  else { const lg = g.createLinearGradient(-lr, -lr, lr, lr); lg.addColorStop(0, th.c[0]); lg.addColorStop(1, th.c[1]); g.fillStyle = lg; g.fillRect(-lr, -lr, lr * 2, lr * 2); }
+  drawCover(-lr, -lr, lr * 2);
   g.restore();
   g.fillStyle = '#050507'; g.beginPath(); g.arc(0, 0, R * .035, 0, 7); g.fill();      // spindle hole
   g.restore();
@@ -1243,6 +1432,7 @@ function frame(now) {
     g.fillText('Import or pick a track to start', L.bx + L.bw / 2, L.by - L.bh / 2); g.textAlign = 'left';
   }
   if (fa < 1) { g.fillStyle = `rgba(0,0,0,${1 - fa})`; g.fillRect(0, 0, w, h); }              // fade in / out of the export
+  if (editLay && !rec) drawLayoutOverlay(g, L);
 }
 
 // ---------- Lyrics: find online (LRCLIB), import, edit, time by tapping; shown as karaoke under the bars ----------
@@ -1316,7 +1506,7 @@ function drawLyrics(g, L, th, now, light) {    // current sentence slides up int
   if (!lyRT || S.lyr === false) return;
   const at = audio.currentTime - lyRT.off, i = lyAt(at);
   if (i !== lyI) { lyP = lyI; lyI = i; lyT0 = now; }
-  const p = Math.min(1, (now - lyT0) / 280), e = 1 - Math.pow(1 - p, 3), H = L.sy1 - L.sy0, fs = Math.min(4.4 * L.u, H / 2.1) * ((S.lsize ?? 100) / 100), slide = H * .5;
+  const p = Math.min(1, (now - lyT0) / 280), e = 1 - Math.pow(1 - p, 3), H = L.sy1 - L.sy0, fs = Math.min(4.4 * L.u, H / 2.1) * ((S.lsize ?? 100) / 100) * (L.lys || 1), slide = H * .5;
   if (H <= 4) return;
   g.save(); g.beginPath(); g.rect(0, L.sy0, L.w, H); g.clip();
   if (p < 1 && lyP >= 0 && lyP !== i) lyLine(g, L, lyRT.L[lyP], at, -e * slide, 1 - e, th, light, fs, H);
@@ -1718,10 +1908,153 @@ ly.onclose = async () => {
   if (t.lyr && S.l3 && S.l3 !== 'off') $('#l3').onchange();
 };
 
+// ---------- Interactive Mouse Layer Editor & Presets ----------
+let editLay = false, activeLay = null, layDrag = null, laySnap = { x: false, y: false };
+const layVisible = k => k === 'bars' || (k === 'disc' && S.disc !== false) || (k === 'info' && S.info !== false) || (k === 'lyrics' && S.lyr !== false);
+function cvPt(e) {
+  const rc = cv.getBoundingClientRect(), cw = cv.width, ch = cv.height;
+  const s = Math.min(rc.width / cw, rc.height / ch), ox = (rc.width - cw * s) / 2, oy = (rc.height - ch * s) / 2;
+  return { x: (e.clientX - rc.left - ox) / s, y: (e.clientY - rc.top - oy) / s };
+}
+function drawLayoutOverlay(g, L) {
+  g.save();
+  if (laySnap.x) { g.strokeStyle = 'rgba(255,230,0,.6)'; g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(L.w / 2, 0); g.lineTo(L.w / 2, L.h); g.stroke(); }
+  if (laySnap.y) { g.strokeStyle = 'rgba(255,230,0,.6)'; g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(0, L.h / 2); g.lineTo(L.w, L.h / 2); g.stroke(); }
+  for (const k of ['bars', 'disc', 'info', 'lyrics']) {
+    if (!layVisible(k)) continue;
+    const b = L.boxes[k], on = activeLay === k;
+    g.setLineDash([6, 4]); g.strokeStyle = on ? '#ffe600' : 'rgba(255,255,255,.5)'; g.lineWidth = on ? 2.5 : 1.5;
+    g.strokeRect(b.x, b.y, b.w, b.h);
+    g.setLineDash([]);
+    g.fillStyle = on ? '#ffe600' : 'rgba(0,0,0,.7)';
+    g.fillRect(b.x, Math.max(0, b.y - 20), 62, 18);
+    g.fillStyle = on ? '#000' : '#fff'; g.font = '700 12px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(k.toUpperCase(), b.x + 6, Math.max(9, b.y - 11));
+    g.fillStyle = on ? '#ffe600' : '#fff';
+    g.fillRect(b.x + b.w - 12, b.y + b.h - 12, 12, 12);
+  }
+  g.restore();
+}
+$('#elay').onclick = () => {
+  editLay = !editLay;
+  $('#elay').classList.toggle('act', editLay);
+  $('#elrst').hidden = !editLay;
+  cv.style.cursor = editLay ? 'grab' : '';
+  if (!editLay) { activeLay = null; layDrag = null; laySnap = { x: false, y: false }; }
+  else say('Layout editor on: drag Disc, Bars, Lyrics, or Info to move; drag bottom-right corner or scroll to resize.');
+};
+$('#elrst').onclick = () => {
+  const r = S.ratio || '16:9';
+  if (S.lay) delete S.lay[r];
+  keep(); say(`Reset layout for ${r}.`);
+};
+cv.addEventListener('pointerdown', e => {
+  if (!editLay || rec) return;
+  const pt = cvPt(e), L = layout(cv.width, cv.height);
+  for (const k of ['lyrics', 'info', 'disc', 'bars']) {
+    if (!layVisible(k)) continue;
+    const b = L.boxes[k];
+    if (pt.x >= b.x - 8 && pt.x <= b.x + b.w + 12 && pt.y >= b.y - 20 && pt.y <= b.y + b.h + 12) {
+      const resize = pt.x >= b.x + b.w - 18 && pt.y >= b.y + b.h - 18;
+      const curO = ensureLay(k);
+      activeLay = k;
+      layDrag = { k, mode: resize ? 'resize' : 'move', px: pt.x, py: pt.y, dx0: curO.dx, dy0: curO.dy, s0: curO.s, bw: Math.max(40, b.w) };
+      cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = resize ? 'nwse-resize' : 'grabbing';
+      return;
+    }
+  }
+  activeLay = null;
+});
+cv.addEventListener('pointermove', e => {
+  if (!editLay || rec || !layDrag) return;
+  const pt = cvPt(e), o = ensureLay(layDrag.k), w = cv.width, h = cv.height;
+  if (layDrag.mode === 'move') {
+    o.dx = layDrag.dx0 + (pt.x - layDrag.px) / w;
+    o.dy = layDrag.dy0 + (pt.y - layDrag.py) / h;
+    const L2 = layout(w, h), b = L2.boxes[layDrag.k], cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    laySnap.x = Math.abs(cx - w / 2) < w * .014;
+    laySnap.y = Math.abs(cy - h / 2) < h * .014;
+    if (laySnap.x) o.dx += (w / 2 - cx) / w;
+    if (laySnap.y) o.dy += (h / 2 - cy) / h;
+  } else {
+    const delta = ((pt.x - layDrag.px) + (pt.y - layDrag.py)) / (2 * layDrag.bw);
+    o.s = Math.max(.4, Math.min(2.2, +(layDrag.s0 + delta * layDrag.s0).toFixed(3)));
+  }
+});
+const endLayDrag = () => { if (layDrag) { layDrag = null; laySnap = { x: false, y: false }; cv.style.cursor = editLay ? 'grab' : ''; keep(); } };
+cv.addEventListener('pointerup', endLayDrag);
+cv.addEventListener('pointercancel', endLayDrag);
+cv.addEventListener('wheel', e => {
+  if (!editLay || rec) return;
+  const pt = cvPt(e), L = layout(cv.width, cv.height);
+  for (const k of ['lyrics', 'info', 'disc', 'bars']) {
+    if (!layVisible(k)) continue;
+    const b = L.boxes[k];
+    if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
+      e.preventDefault(); activeLay = k;
+      const o = ensureLay(k);
+      o.s = Math.max(.4, Math.min(2.2, +(o.s + (e.deltaY < 0 ? .06 : -.06)).toFixed(3)));
+      keep(); return;
+    }
+  }
+}, { passive: false });
+
+const BUILTIN_PRESETS = {
+  'NCS Classic': { bstyle: 'pill', dstyle: 'vinyl', bars: 72, bwidth: 82, bsize: 100, bop: 100, dsize: 100, lsize: 100, sens: 75, glow: 70, disc: true, info: true, lyr: true, lay: {} },
+  'Glow Bars': { bstyle: 'aurora', dstyle: 'cd', bars: 64, bwidth: 82, bsize: 100, bop: 100, dsize: 100, lsize: 100, sens: 75, glow: 75, disc: true, info: true, lyr: true, lay: {} },
+  'MV Minimal': { bstyle: 'wave', dstyle: 'card', bars: 64, bwidth: 82, bsize: 85, bop: 90, dsize: 100, lsize: 105, sens: 70, glow: 50, disc: false, info: true, lyr: true, lay: {} },
+  'Lyrics Focus': { bstyle: 'dots', dstyle: 'vinyl', bars: 48, bwidth: 82, bsize: 80, bop: 85, dsize: 100, lsize: 130, sens: 70, glow: 60, disc: false, info: false, lyr: true, lay: {} }
+};
+function renderPresets() {
+  const custom = Object.keys(S.presets || {});
+  $('#l_pre').innerHTML = '<option value="">Preset…</option>' +
+    Object.keys(BUILTIN_PRESETS).map(k => `<option value="b:${esc(k)}">${esc(k)}</option>`).join('') +
+    custom.map(k => `<option value="c:${esc(k)}">★ ${esc(k)}</option>`).join('');
+  $('#l_pdel').disabled = true;
+}
+function applyPreset(p) {
+  if (!p) return;
+  for (const k of ['bstyle', 'dstyle', 'bars', 'bwidth', 'bsize', 'bop', 'dsize', 'lsize', 'sens', 'glow', 'disc', 'info', 'lyr']) if (p[k] !== undefined) S[k] = p[k];
+  if (p.lay) S.lay = JSON.parse(JSON.stringify(p.lay));
+  keep();
+  $('#l_st').value = S.bstyle || 'classic';
+  $('#l_dst').value = S.dstyle || 'vinyl';
+  [['l_n', 'bars', 64], ['l_bw', 'bwidth', 82], ['l_bs', 'bsize', 100], ['l_op', 'bop', 100], ['l_ds', 'dsize', 100], ['l_s', 'sens', 70], ['l_g', 'glow', 60], ['l_ls', 'lsize', 100]].forEach(([id, k, d]) => $('#' + id).value = S[k] ?? d);
+  $('#disc').checked = S.disc !== false; $('#info').checked = S.info !== false; $('#lyr').checked = S.lyr !== false;
+}
+renderPresets();
+$('#l_pre').onchange = () => {
+  const v = $('#l_pre').value;
+  $('#l_pdel').disabled = !v.startsWith('c:');
+  if (v.startsWith('b:')) applyPreset(BUILTIN_PRESETS[v.slice(2)]);
+  else if (v.startsWith('c:')) applyPreset(S.presets?.[v.slice(2)]);
+};
+$('#l_psave').onclick = () => {
+  const name = prompt('Preset name:'); if (!name?.trim()) return;
+  const k = name.trim().slice(0, 40);
+  S.presets = S.presets || {};
+  S.presets[k] = {
+    bstyle: S.bstyle || 'classic', dstyle: S.dstyle || 'vinyl', bars: S.bars ?? 64, bwidth: S.bwidth ?? 82, bsize: S.bsize ?? 100, bop: S.bop ?? 100, dsize: S.dsize ?? 100,
+    lsize: S.lsize ?? 100, sens: S.sens ?? 70, glow: S.glow ?? 60, disc: S.disc !== false, info: S.info !== false, lyr: S.lyr !== false,
+    lay: JSON.parse(JSON.stringify(S.lay || {}))
+  };
+  keep(); renderPresets(); $('#l_pre').value = 'c:' + k; $('#l_pdel').disabled = false;
+  say(`Saved preset "${k}".`);
+};
+$('#l_pdel').onclick = () => {
+  const v = $('#l_pre').value; if (!v.startsWith('c:')) return;
+  const k = v.slice(2);
+  if (!confirm(`Delete preset "${k}"?`)) return;
+  delete S.presets[k]; keep(); renderPresets();
+};
+
 // ---------- Look settings ----------
-$('#l_st').value = S.bstyle || 'classic';
+$('#l_st').value = S.bstyle === 'ring' ? 'pill' : (S.bstyle || 'classic');
 $('#l_st').onchange = () => { S.bstyle = $('#l_st').value; keep(); };
-[['l_n', 'bars', 64], ['l_bw', 'bwidth', 82], ['l_s', 'sens', 70], ['l_g', 'glow', 60], ['l_ls', 'lsize', 100]].forEach(([id, k, d]) => { $('#' + id).value = S[k] ?? d; $('#' + id).oninput = () => { S[k] = +$('#' + id).value; keep(); }; });
+$('#l_dst').value = S.dstyle || 'vinyl';
+$('#l_dst').onchange = () => { S.dstyle = $('#l_dst').value; keep(); };
+[['l_n', 'bars', 64], ['l_bw', 'bwidth', 82], ['l_bs', 'bsize', 100], ['l_op', 'bop', 100], ['l_ds', 'dsize', 100], ['l_s', 'sens', 70], ['l_g', 'glow', 60], ['l_ls', 'lsize', 100]].forEach(([id, k, d]) => { $('#' + id).value = S[k] ?? d; $('#' + id).oninput = () => { S[k] = +$('#' + id).value; keep(); }; });
 $('#l_w').value = S.wm || ''; $('#l_w').oninput = () => { S.wm = $('#l_w').value; keep(); };
 $('#l_f').value = S.font || ''; $('#l_fb').hidden = S.font !== 'MyFont';
 $('#l_fb').onclick = () => $('#l_ff').click();
