@@ -78,13 +78,20 @@ dialog input[type=text],dialog input[type=file],dialog select{display:block;widt
 .row2 input{flex:1;min-width:0;background:#0e0e12;border:1px solid #333;border-radius:6px;padding:6px 8px;color:#eee}
 .row2 select{min-width:0}
 .row2 button{width:auto;flex:1}
+#ytbar select,#ytbar button,#sel_btn{flex:none;width:auto;padding:6px 8px}
+#selbar{display:flex;gap:5px;align-items:center;margin-top:8px;flex-wrap:wrap}
+#selbar[hidden]{display:none}
+#selbar button{width:auto;flex:none;padding:4px 8px;font-size:12px}
+#sel_cnt{font-size:12px;color:#ffe600;margin-right:auto}
+.it.sel{background:#232012}
+.it .selcb{flex:none;width:16px;height:16px;accent-color:#ffe600;cursor:pointer;margin:0}
 #msg{color:#ffe600;font-size:12px;margin-top:6px;line-height:1.35}
 #msg:empty{display:none}
 .it.over{box-shadow:inset 0 2px #ffe600}
 .it[draggable=true]{cursor:grab}
 #st{color:#ffe600;font-size:12px}
 #st:empty{display:none}
-.tin{width:58px;background:#0e0e12;border:1px solid #333;border-radius:6px;padding:5px 6px;color:#eee;text-align:center}
+.tin{width:84px;background:#0e0e12;border:1px solid #333;border-radius:6px;padding:5px 6px;color:#eee;text-align:center}
 .tb{padding:5px 7px}
 #look summary{cursor:pointer;color:#aaa}
 #look .row{margin-top:8px}
@@ -116,9 +123,21 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
 <aside>
   <header>
     <button id="imp" class="on">+ Import audio / video</button>
+    <div id="ytbar" class="row2">
+      <input id="yt_url" type="url" placeholder="Paste YouTube URL…">
+      <select id="yt_mode" title="Download as audio (MP3) or video (MP4)"><option value="audio">Audio</option><option value="video">Video</option></select>
+      <button id="yt_go" title="Download from YouTube using local yt-dlp">Fetch</button>
+    </div>
     <div id="plbar"><select id="pl" title="Playlist"></select><button id="pl_new" title="New playlist">＋</button><button id="pl_ren" title="Rename playlist">✎</button><button id="pl_del" title="Delete playlist">🗑</button></div>
-    <div class="row2"><input id="sf" type="search" placeholder="Search songs…"><select id="sort" title="Sort (all songs view)"><option value="added">Added</option><option value="title">Title</option><option value="artist">Artist</option><option value="bpm">BPM</option></select></div>
+    <div class="row2"><input id="sf" type="search" placeholder="Search songs…"><select id="sort" title="Sort (all songs view)"><option value="added">Added</option><option value="title">Title</option><option value="artist">Artist</option><option value="bpm">BPM</option></select><button id="sel_btn" title="Select multiple songs for batch delete or move to playlist">Select</button></div>
     <div class="row2"><button id="bk" title="Save your whole library to one file">Backup</button><button id="rs" title="Load a backup file">Restore</button><button id="fix_all" title="Auto-correct titles/artists and fetch missing covers &amp; artist pictures for all songs">Auto-fix all</button></div>
+    <div id="selbar" hidden>
+      <span id="sel_cnt">0 selected</span>
+      <button id="sel_all" title="Select or deselect all shown songs">All</button>
+      <button id="sel_pl" title="Add or move selected songs to a playlist">Playlist…</button>
+      <button id="sel_rem" title="Remove selected songs from this playlist" hidden>Remove</button>
+      <button id="sel_del" title="Delete selected songs from the library">Delete</button>
+    </div>
     <div id="msg" aria-live="polite"></div>
   </header>
   <div id="list"></div>
@@ -127,7 +146,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
 <main>
   <div id="stage"><canvas id="cv"></canvas></div>
   <div id="bar">
-    <div class="row"><span id="cur">0:00</span><div id="seekw"><div id="seekr"></div><input id="seek" type="range" min="0" max="1" step="0.1" value="0"></div><span id="dur">0:00</span></div>
+    <div class="row"><span id="cur">0:00</span><div id="seekw"><div id="seekr"></div><input id="seek" type="range" min="0" max="1" step="0.01" value="0"></div><span id="dur">0:00</span></div>
     <div class="row">
       <button id="prev" aria-label="Previous track" title="Previous (P)">⏮</button><button id="pp" aria-label="Play or pause" title="Play / Pause (Space)">▶</button><button id="next" aria-label="Next track" title="Next (N)">⏭</button>
       <button id="shuf">Shuffle</button><button id="rep">Repeat</button>
@@ -145,10 +164,10 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
       <label title="Show video in the background (off = cover or theme background)"><input type="checkbox" id="vbg"> Video bg</label>
       <label><input type="checkbox" id="lyr"> Lyrics</label><select id="lmode" title="Second line under the lyrics"><option value="off">2nd line: off</option><option value="rom">Romaji</option><option value="tr">English translation</option></select><select id="l3" title="Third language line under the lyrics"><option value="off">3rd line: off</option><option value="id">3rd: Indonesian</option><option value="en">3rd: English</option><option value="ja">3rd: Japanese</option><option value="ko">3rd: Korean</option><option value="zh-CN">3rd: Chinese</option><option value="ms">3rd: Malay</option><option value="es">3rd: Spanish</option><option value="fr">3rd: French</option><option value="de">3rd: German</option><option value="th">3rd: Thai</option><option value="vi">3rd: Vietnamese</option><option value="tl">3rd: Filipino</option><option value="ar">3rd: Arabic</option><option value="ru">3rd: Russian</option></select><button id="lyb">Lyrics…</button>
       <span class="sp"></span>
-      <button id="edit">Edit</button><button id="elay" title="Drag and resize Disc, Bars, Lyrics, and Info directly on the canvas">Edit layout</button><button id="elrst" title="Reset layer positions &amp; sizes for this aspect ratio" hidden>Reset</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button><button id="helpb" title="Keyboard shortcuts (?)">?</button>
+      <button id="edit">Edit</button><button id="elay" title="Drag and resize Disc, Bars, Lyrics, Info, and Watermark directly on the canvas">Edit layout</button><button id="elrst" title="Reset layer positions &amp; sizes for this aspect ratio" hidden>Reset</button><button id="full">Fullscreen</button><button id="exp">Export MP4</button><button id="helpb" title="Keyboard shortcuts (?)">?</button>
     </div>
     <div class="row">
-      <span title="Export only a section of the song. Leave empty for the whole song. Format m:ss">Export from</span><input class="tin" id="xs" placeholder="0:00"><button class="tb" id="xs_set" title="Use the current time">⏺</button>
+      <span title="Export only a section of the song. Leave empty for the whole song. Format m:ss or m:ss.mmm">Export from</span><input class="tin" id="xs" placeholder="0:00.000"><button class="tb" id="xs_set" title="Use the current time">⏺</button>
       <span>to</span><input class="tin" id="xe" placeholder="end"><button class="tb" id="xe_set" title="Use the current time">⏺</button>
       <button class="tb" id="x_clr" title="Clear export range">✕</button>
       <label><input type="checkbox" id="fade"> Fade in/out</label>
@@ -167,8 +186,8 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
         <label>Sensitivity <input id="l_s" type="range" min="50" max="200"></label>
         <label>Glow <input id="l_g" type="range" min="0" max="100"></label>
         <label>Lyrics size <input id="l_ls" type="range" min="60" max="150"></label>
-        <label>Font <select id="l_f"><option value="">System</option><option>Poppins</option><option>Montserrat</option><option>Inter</option><option>Space Grotesk</option><option value="MyFont">My font file…</option></select><button type="button" id="l_fb" title="Choose a different font file" hidden>Choose…</button></label>
-        <label>Watermark <input id="l_w" type="text" maxlength="40" placeholder="text, top right"></label>
+        <label>Font <select id="l_f"><option value="">System</option><optgroup label="Sans / Modern"><option>Poppins</option><option>Montserrat</option><option>Inter</option><option>Space Grotesk</option><option>Outfit</option><option>Plus Jakarta Sans</option><option>Raleway</option><option>Quicksand</option><option>Nunito</option><option>Rubik</option><option>DM Sans</option></optgroup><optgroup label="EDM / Futuristic"><option>Orbitron</option><option>Oxanium</option><option>Rajdhani</option><option>Audiowide</option><option>Chakra Petch</option><option>Exo 2</option><option>Syne</option></optgroup><optgroup label="Bold / Display"><option>Bebas Neue</option><option>Oswald</option><option>Anton</option><option>Archivo Black</option><option>Righteous</option><option>Bangers</option></optgroup><optgroup label="Serif / Script"><option>Playfair Display</option><option>Cinzel</option><option>Pacifico</option><option>Caveat</option><option>Permanent Marker</option></optgroup><optgroup label="Japanese / CJK"><option>Noto Sans JP</option><option>M PLUS Rounded 1c</option><option>Zen Kaku Gothic New</option><option>Shippori Mincho</option></optgroup><option value="MyFont">My font file…</option></select><button type="button" id="l_fb" title="Choose a different font file" hidden>Choose…</button></label>
+        <label>Watermark <input id="l_w" type="text" maxlength="40" placeholder="text (move in Edit layout)"></label>
       </div>
     </details>
   </div>
@@ -186,7 +205,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
     <label>Title<input type="text" id="e_t"></label>
     <label>Artist<input type="text" id="e_a"></label>
     <label>Genre / theme<select id="e_th"></select></label>
-    <label><input type="checkbox" id="e_cc"> Use colors from the cover art (off = genre colors)</label>
+    <label><input type="checkbox" id="e_cc"> Use colors from the background (off = genre colors)</label>
     <label>Disc cover (image on the spinning disc)<input type="file" id="e_c" accept="image/*"></label>
     <img id="e_cp" class="eprev" alt="Current disc cover">
     <label><input type="checkbox" id="e_rc"> Remove disc cover</label>
@@ -231,8 +250,9 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
   <form method="dialog">
     <b id="pd_t" style="display:block;margin-bottom:10px"></b>
     <div id="pd_l"></div>
+    <label id="pd_mv_w" hidden><input type="checkbox" id="pd_mv"> Remove from current playlist (move)</label>
     <label>Or make a new playlist<input type="text" id="pd_n" placeholder="Playlist name…"></label>
-    <div class="row"><span class="sp"></span><button value="ok" class="on">Done</button></div>
+    <div class="row"><span class="sp"></span><button type="button" id="pd_x">Cancel</button><button value="ok" class="on">Done</button></div>
   </form>
 </dialog>
 
@@ -259,6 +279,7 @@ dialog input[type=color]{width:56px;height:30px;padding:0;border:1px solid #333;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+const fmtMs = s => { if (!isFinite(s) || s < 0) return '0:00.000'; const ms = Math.round(s * 1000), sec = Math.floor(ms / 1000); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + '.' + String(ms % 1000).padStart(3, '0'); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const isAudio = f => /^audio\//.test(f.type) || /\.(mp3|wav|ogg|opus|m4a|aac|flac|weba)$/i.test(f.name);
 const isVideo = f => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv|avi)$/i.test(f.name);
@@ -367,16 +388,27 @@ async function autofill(t, file, dryRun = false) {       // auto-corrects title/
     artist = hit.artist;
     if (!art) art = (await pic(hit.art1200)) || (await pic(hit.art));
   }
-  let avArt = null;
-  if (artist) {
+  let avArt = null, bgArt = null;
+  if (!online && !art && t.ytThumb) {
+    const ytThumbBlob = await pic(t.ytThumb);
+    if (ytThumbBlob) {
+      art = ytThumbBlob;
+      if (!t.video && !t.bg) bgArt = ytThumbBlob;
+    }
+  }
+  if (artist || t.ytAvatar) {
     const existingAv = await dbGet(akey({ id: t.id, artist })).catch(() => null);
-    if (!existingAv) avArt = await artistPic(artist);
+    if (!existingAv) {
+      avArt = artist ? await artistPic(artist) : null;
+      if (!avArt && t.ytAvatar) avArt = await pic(t.ytAvatar);
+    }
   }
   if (!dryRun) {
     if (title) t.title = title;
     if (artist) t.artist = artist;
     if (art) { await dbSet(t.id + ':cover', art); t.cover = true; }
-    if (avArt && artist) await dbSet(akey({ id: t.id, artist }), avArt);
+    if (bgArt) { await dbSet(t.id + ':bg', bgArt); t.bg = 'image'; }
+    if (avArt) await dbSet(akey({ id: t.id, artist }), avArt);
   }
   return { tags: !!(tag.title || tag.artist || tag.pic), online, title, artist, art, avArt };
 }
@@ -399,8 +431,9 @@ const audio = $('#audio'), cv = $('#cv'), g = cv.getContext('2d');
 let S = {}; try { S = JSON.parse(localStorage.getItem('av') || '{}'); } catch {}   // remembered UI settings (volume, shape, quality...)
 const keep = () => { try { localStorage.setItem('av', JSON.stringify(S)); } catch {} };
 let lib = [], lists = [], view = S.view || 'all', cur = -1, shuffle = !!S.shuf, repeat = S.rep || 'off', shufHist = [], rec = null, cover = null, artUrl = null;   // repeat = 'off' | 'all' | 'one'
-let pal = null, avatar = null, bgImg = null, bgVid = null, bgCache = null, lastDraw = 0, lastSave = 0, lastUI = 0, xs = 0, xe = 0, disc = 0, lastT = 0, bassAvg = 0, pulse = 0, agc = .8;   // drawing state
-let ac, an, gain, fadeG, dest, audioUrl = null, vidUrl = null, HAS_FFMPEG = false;
+let selMode = false, selIds = new Set(), lastSelIdx = -1, pdBatch = null;
+let pal = null, avatar = null, bgImg = null, bgVid = null, bgCache = null, lastDraw = 0, lastSave = 0, lastUI = 0, lastPalT = 0, xs = 0, xe = 0, disc = 0, lastT = 0, bassAvg = 0, pulse = 0, agc = .8;   // drawing state
+let ac, an, gain, fadeG, dest, audioUrl = null, vidUrl = null, HAS_FFMPEG = false, HAS_YTDLP = false;
 let FD = new Uint8Array(2048), SM = new Float32Array(2048);   // FD = raw spectrum, SM = spectrum with instant attack + gentle decay
 
 // ---------- Audio graph (created on first play) ----------
@@ -438,17 +471,32 @@ function renderPl() {
   $('#pl').value = view; $('#pl_ren').disabled = $('#pl_del').disabled = view === 'all';
   $('#sort').disabled = view !== 'all';
 }
+function syncSelBar() {
+  for (const id of selIds) { if (!lib.some(t => t.id === id)) selIds.delete(id); }
+  $('#selbar').hidden = !selMode;
+  $('#sel_btn').classList.toggle('act', selMode);
+  const n = selIds.size, inPl = view !== 'all';
+  $('#sel_cnt').textContent = `${n} selected`;
+  $('#sel_pl').textContent = inPl ? 'Move…' : 'Playlist…';
+  $('#sel_rem').hidden = !inPl;
+  $('#sel_pl').disabled = $('#sel_rem').disabled = $('#sel_del').disabled = n === 0;
+  const vis = inView();
+  $('#sel_all').textContent = vis.length && vis.every(i => selIds.has(lib[i].id)) ? 'None' : 'All';
+}
 function renderList() {
   const idx = inView(), pl = curList(), q = $('#sf').value.trim(), order = pl && !q;   // reorder only the full playlist, not a search result
   $('#list').innerHTML = idx.map((i, n) => {
-    const t = lib[i], hasSync = t.lyr?.lines?.some(l => l.t != null);
-    return `<div class="it ${i === cur ? 'cur' : ''}" data-i="${i}" data-id="${t.id}"${order ? ' draggable="true"' : ''}><div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist || 'Unknown artist')}${t.dur ? ' · ' + fmt(t.dur) : ''}${t.video ? ' · Video' : ''}${hasSync ? ' · ♪' : ''}${t.analysis ? (t.analysis.bpm ? ' · ' + Math.round(t.analysis.bpm) + ' BPM' : '') : ' · analyzing…'}</small></div>` +
+    const t = lib[i], hasSync = t.lyr?.lines?.some(l => l.t != null), picked = selMode && selIds.has(t.id);
+    return `<div class="it ${i === cur ? 'cur' : ''}${picked ? ' sel' : ''}" data-i="${i}" data-id="${t.id}"${order && !selMode ? ' draggable="true"' : ''}>` +
+      (selMode ? `<input type="checkbox" class="selcb" data-s="${t.id}" ${picked ? 'checked' : ''}>` : '') +
+      `<div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist || 'Unknown artist')}${t.dur ? ' · ' + fmt(t.dur) : ''}${t.video ? ' · Video' : ''}${hasSync ? ' · ♪' : ''}${t.analysis ? (t.analysis.bpm ? ' · ' + Math.round(t.analysis.bpm) + ' BPM' : '') : ' · analyzing…'}</small></div>` +
       `<button class="m" data-p="${t.id}" title="Add to playlist">＋</button>` +
       (pl ? (order ? `<button class="m" data-u="${t.id}" title="Move up"${n ? '' : ' disabled'}>▲</button><button class="m" data-v="${t.id}" title="Move down"${n < idx.length - 1 ? '' : ' disabled'}>▼</button>` : '') + `<button class="x" data-r="${t.id}" title="Remove from this playlist">✕</button>`
           : `<button class="x" data-d="${t.id}" title="Delete from the library">✕</button>`) + '</div>';
   }).join('') || `<p>${q ? 'No songs match your search.' : pl ? 'This playlist is empty. Use ＋ on a song to add it.' : 'No tracks yet. Click Import or drop audio/video files here.'}</p>`;
+  syncSelBar();
 }
-async function upload(files) {
+async function upload(files, extra = null) {
   const ok = [...files].filter(f => isAudio(f) || isVideo(f));
   if (!ok.length) return;
   const imp = $('#imp'), dup = []; imp.disabled = true;
@@ -457,13 +505,15 @@ async function upload(files) {
       if (lib.some(t => t.fn === f.name && t.size === f.size)) { dup.push(f.name); continue; }       // same file already imported
       imp.textContent = 'Importing ' + f.name.slice(0, 24) + '…';
       const name = f.name.replace(/\.[^.]+$/, ''), t = { id: uid(), name, title: name, artist: '', cover: false, bg: null, video: isVideo(f), theme: null, analysis: null, fn: f.name, size: f.size };
+      if (extra?.ytThumb) t.ytThumb = extra.ytThumb;
+      if (extra?.ytAvatar) t.ytAvatar = extra.ytAvatar;
       try {
         await dbSet(t.id + ':file', f);                      // the song or video stays in your browser
         await autofill(t, f).catch(() => {});
         lib.push(t); await saveMeta(); renderPl(); renderList();
       } catch (err) {
         lib = lib.filter(x => x.id !== t.id);
-        await Promise.all(['file', 'cover'].map(k => dbDel(t.id + ':' + k))).catch(() => {});
+        await Promise.all(['file', 'cover', 'bg'].map(k => dbDel(t.id + ':' + k))).catch(() => {});
         throw err;
       }
     }
@@ -488,6 +538,33 @@ async function del(id) {
   }
   await Promise.all(dels);
   await saveMeta(); await refresh();
+}
+async function delMany(ids) {
+  const rmSet = new Set(ids);
+  if (!rmSet.size) return;
+  const was = lib[cur]?.id, oldTracks = lib.filter(t => rmSet.has(t.id));
+  if (was && rmSet.has(was)) {
+    audio.pause(); audio.removeAttribute('src'); audio.load();
+    if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+    cover = avatar = bgImg = bgCache = pal = null; lyRT = null; stopVid();
+  }
+  lib = lib.filter(t => !rmSet.has(t.id));
+  lists.forEach(l => l.tracks = l.tracks.filter(x => !rmSet.has(x)));
+  cur = lib.findIndex(t => t.id === was);
+  const dels = [];
+  for (const id of rmSet) dels.push(...['file', 'cover', 'bg', 'avatar'].map(k => dbDel(id + ':' + k)));
+  const checkedAk = new Set();
+  for (const old of oldTracks) {
+    if (!old?.artist?.trim()) continue;
+    const ak = akey(old);
+    if (checkedAk.has(ak)) continue;
+    checkedAk.add(ak);
+    if (!lib.some(t => t.artist?.trim() && akey(t) === ak)) dels.push(dbDel(ak));
+  }
+  selIds.clear(); lastSelIdx = -1;
+  await Promise.all(dels);
+  await saveMeta(); await refresh();
+  say(`Deleted ${oldTracks.length} song${oldTracks.length === 1 ? '' : 's'}.`);
 }
 
 // ---------- Learning a song: tempo + genre guess (see analyzer.js). Runs once per track, in the background ----------
@@ -584,6 +661,10 @@ function buildBg() {             // still background (your image, or the cover a
   paintBg(c.getContext('2d'), src, src.width, src.height, W, H, blurOf(lib[cur]) / 100 * W / 16);
   bgCache = c;
 }
+function updatePal(src = bgImg || cover) {
+  if (!src) { pal = null; return; }
+  try { pal = paletteOf(src) || (src === bgImg && cover ? paletteOf(cover) : null); } catch { pal = null; }
+}
 const loadImg = b => new Promise(ok => {
   const im = new Image(), u = URL.createObjectURL(b);
   im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); ok(null); };
@@ -601,16 +682,17 @@ async function loadImages(t) {   // disc cover + background (image or looping vi
   if (lib[cur]?.id !== t.id) return;                                   // you already picked another song
   if (cb) {
     artUrl = URL.createObjectURL(cb); setSession(t);
-    const im = await loadImg(cb); if (im && lib[cur]?.id === t.id) { cover = im; try { pal = paletteOf(im); } catch { pal = null; } buildBg(); }
+    const im = await loadImg(cb); if (im && lib[cur]?.id === t.id) { cover = im; updatePal(); buildBg(); }
   }
   if (ab) { const im = await loadImg(ab); if (im && lib[cur]?.id === t.id) avatar = im; }
   if (bb && t.bg === 'video') {
     if (lib[cur]?.id !== t.id) return;
     const v = document.createElement('video');
     v.muted = true; v.loop = true; v.playsInline = true; vidUrl = URL.createObjectURL(bb); v.src = vidUrl;
+    v.addEventListener('loadeddata', () => { if (bgVid === v && S.vidBg !== false) { try { const p = paletteOf(v); if (p) pal = p; } catch {} } }, { once: true });
     v.onerror = () => { if (bgVid === v) { stopVid(); if (!warned.has(t.id)) { warned.add(t.id); alert('This browser cannot play that background video. Use MP4 (H.264) or WebM.'); } } };
     bgVid = v; if (!audio.paused && S.vidBg !== false) v.play().catch(() => {});
-  } else if (bb) { const im = await loadImg(bb); if (im && lib[cur]?.id === t.id) { bgImg = im; buildBg(); } }
+  } else if (bb) { const im = await loadImg(bb); if (im && lib[cur]?.id === t.id) { bgImg = im; updatePal(); buildBg(); } }
 }
 
 // ---------- Playback ----------
@@ -706,7 +788,7 @@ $('#info').onchange = () => { S.info = $('#info').checked; keep(); };
 $('#vbg').onchange = () => {
   S.vidBg = $('#vbg').checked; keep();
   if (S.vidBg) { if (!audio.paused) bgVid?.play().catch(() => {}); }
-  else bgVid?.pause();
+  else { bgVid?.pause(); updatePal(); }
   syncTheme(); buildBg();
 };
 $('#theme').onchange = () => { const t = lib[cur]; if (t) { t.theme = $('#theme').value; saveMeta(); } };
@@ -770,6 +852,36 @@ dlg.onclose = async () => {
 // ---------- Import / drag & drop / keys ----------
 $('#imp').onclick = () => $('#file').click();
 $('#file').onchange = e => { upload(e.target.files); e.target.value = ''; };
+async function importYouTube() {
+  const url = $('#yt_url').value.trim(), mode = $('#yt_mode').value;
+  if (!/^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(url)) return say('Paste a valid YouTube URL.');
+  const uEl = $('#yt_url'), mEl = $('#yt_mode'), bEl = $('#yt_go');
+  uEl.disabled = mEl.disabled = bEl.disabled = true; bEl.textContent = '…';
+  clearTimeout(sayT); $('#msg').textContent = 'Downloading from YouTube…';
+  try {
+    const r = await fetch('/api/yt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, mode }) });
+    if (!r.ok) {
+      let errMsg = r.statusText || 'Download failed';
+      try { const j = await r.json(); if (j?.error) errMsg = j.error; } catch {}
+      return say('YouTube import failed: ' + errMsg);
+    }
+    const blob = await r.blob();
+    const rawName = r.headers.get('X-Filename');
+    const filename = rawName ? decodeURIComponent(rawName) : (mode === 'video' ? 'youtube.mp4' : 'youtube.mp3');
+    const ytThumb = decodeURIComponent(r.headers.get('X-YT-Thumb') || '');
+    const ytAvatar = decodeURIComponent(r.headers.get('X-YT-Avatar') || '');
+    const file = new File([blob], filename, { type: blob.type || (mode === 'video' ? 'video/mp4' : 'audio/mpeg') });
+    await upload([file], { ytThumb, ytAvatar });
+    uEl.value = '';
+    say('Imported from YouTube: ' + filename.replace(/\.[^.]+$/, ''));
+  } catch (e) {
+    say('YouTube import failed: ' + (e?.message || 'network error'));
+  } finally {
+    uEl.disabled = mEl.disabled = bEl.disabled = false; bEl.textContent = 'Fetch';
+  }
+}
+$('#yt_go').onclick = importYouTube;
+$('#yt_url').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); importYouTube(); } });
 $('#list').onclick = e => {
   const b = e.target.closest('button');
   if (b) {
@@ -780,8 +892,40 @@ $('#list').onclick = e => {
     else if (d.u || d.v) move(d.u || d.v, d.u ? -1 : 1);
     return;
   }
-  const it = e.target.closest('[data-i]'); if (it) play(+it.dataset.i);
+  const it = e.target.closest('[data-i]'); if (!it) return;
+  if (selMode) {
+    const id = it.dataset.id, vis = inView(), pos = vis.indexOf(+it.dataset.i);
+    if (e.shiftKey && lastSelIdx >= 0 && pos >= 0) {
+      const a = Math.min(lastSelIdx, pos), b2 = Math.max(lastSelIdx, pos), add = !selIds.has(id);
+      for (let k = a; k <= b2; k++) { const tid = lib[vis[k]]?.id; if (tid) add ? selIds.add(tid) : selIds.delete(tid); }
+    } else {
+      if (selIds.has(id)) selIds.delete(id); else selIds.add(id);
+    }
+    lastSelIdx = pos;
+    renderList();
+    return;
+  }
+  play(+it.dataset.i);
 };
+$('#sel_btn').onclick = () => { selMode = !selMode; if (!selMode) { selIds.clear(); lastSelIdx = -1; } renderList(); };
+$('#sel_all').onclick = () => {
+  const vis = inView(), allOn = vis.length && vis.every(i => selIds.has(lib[i].id));
+  if (allOn) vis.forEach(i => selIds.delete(lib[i].id)); else vis.forEach(i => selIds.add(lib[i].id));
+  lastSelIdx = -1; renderList();
+};
+$('#sel_rem').onclick = async () => {
+  const l = curList(); if (!l || !selIds.size) return;
+  const n = selIds.size;
+  l.tracks = l.tracks.filter(x => !selIds.has(x));
+  selIds.clear(); lastSelIdx = -1;
+  await saveMeta(); renderPl(); renderList();
+  say(`Removed ${n} song${n === 1 ? '' : 's'} from "${l.name}".`);
+};
+$('#sel_del').onclick = () => {
+  const n = selIds.size;
+  if (n && confirm(`Delete ${n} selected song${n === 1 ? '' : 's'} from the library (and from all playlists)?`)) delMany([...selIds]);
+};
+$('#sel_pl').onclick = () => { if (selIds.size) openPdBatch([...selIds]); };
 
 // ---------- Playlists: create / rename / delete / add songs / reorder ----------
 const setView = v => { view = S.view = v; keep(); renderPl(); renderList(); };
@@ -806,18 +950,49 @@ function move(id, dir) {         // reorder inside the open playlist
 }
 const pd = $('#pd'); let pdId;
 function openPd(id) {            // "add this song to…" window: tick the playlists, or type a new name
-  pdId = id; pd.returnValue = '';
+  pdBatch = null; pdId = id; pd.returnValue = '';
+  $('#pd_mv_w').hidden = true;
   $('#pd_t').textContent = 'Add "' + lib.find(t => t.id === id).title + '" to…';
   $('#pd_l').innerHTML = lists.map(l => `<label><input type="checkbox" data-l="${esc(l.id)}" ${l.tracks.includes(id) ? 'checked' : ''}> ${esc(l.name)}</label>`).join('') || '<p style="color:#888;margin:0 0 10px">No playlists yet. Name one below.</p>';
   $('#pd_n').value = ''; pd.showModal();
 }
+function openPdBatch(ids) {
+  pdBatch = ids; pdId = null; pd.returnValue = '';
+  const inPl = view !== 'all', curPl = curList();
+  $('#pd_mv_w').hidden = !inPl;
+  $('#pd_mv').checked = inPl;
+  $('#pd_t').textContent = (inPl ? 'Move ' : 'Add ') + `${ids.length} song${ids.length === 1 ? '' : 's'} to…`;
+  const targetLists = inPl ? lists.filter(l => l.id !== curPl?.id) : lists;
+  $('#pd_l').innerHTML = targetLists.map(l => `<label><input type="checkbox" data-l="${esc(l.id)}"> ${esc(l.name)}</label>`).join('') || '<p style="color:#888;margin:0 0 10px">No other playlists yet. Name one below.</p>';
+  $('#pd_n').value = ''; pd.showModal();
+}
+$('#pd_x').onclick = () => pd.close();
 $('#pd_l').onchange = e => {
+  if (pdBatch) return;
   const l = lists.find(x => x.id === e.target.dataset.l); if (!l) return;
   l.tracks = e.target.checked ? [...l.tracks.filter(x => x !== pdId), pdId] : l.tracks.filter(x => x !== pdId);
   saveMeta(); renderPl(); renderList();
 };
 pd.onclose = () => {
-  const n = $('#pd_n').value.trim(); if (!n || pd.returnValue !== 'ok') return;
+  const n = $('#pd_n').value.trim();
+  if (pdBatch) {
+    const batch = pdBatch; pdBatch = null;
+    if (pd.returnValue !== 'ok') return;
+    const targets = [...$('#pd_l').querySelectorAll('input:checked')].map(cb => lists.find(l => l.id === cb.dataset.l)).filter(Boolean);
+    if (n) { const nl = { id: 'p' + uid(), name: n.slice(0, 80), tracks: [] }; lists.push(nl); targets.push(nl); }
+    if (!targets.length) return;
+    for (const l of targets) {
+      const has = new Set(l.tracks);
+      for (const id of batch) { if (!has.has(id)) { l.tracks.push(id); has.add(id); } }
+    }
+    const curPl = curList(), moved = $('#pd_mv').checked && curPl && !$('#pd_mv_w').hidden;
+    if (moved) { const rm = new Set(batch); curPl.tracks = curPl.tracks.filter(x => !rm.has(x)); }
+    selIds.clear(); lastSelIdx = -1;
+    saveMeta(); renderPl(); renderList();
+    say(`${moved ? 'Moved' : 'Added'} ${batch.length} song${batch.length === 1 ? '' : 's'} to ${targets.length} playlist${targets.length === 1 ? '' : 's'}.`);
+    return;
+  }
+  if (!n || pd.returnValue !== 'ok') return;
   lists.push({ id: 'p' + uid(), name: n.slice(0, 80), tracks: [pdId] }); saveMeta(); renderPl(); renderList();
 };
 
@@ -935,7 +1110,7 @@ const download = (blob, name, ext) => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 };
-const parseT = s => { s = (s || '').trim(); if (!s) return NaN; const p = s.split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, v) => a * 60 + v, 0); };
+const parseT = s => { s = (s || '').trim().replace(',', '.'); if (!s) return NaN; const p = s.split(':').map(Number); return p.some(v => !isFinite(v) || v < 0) ? NaN : p.reduce((a, v) => a * 60 + v, 0); };
 function updateRange() {
   const bar = $('#seekr'), d = audio.duration, sv = $('#xs').value.trim(), ev = $('#xe').value.trim();
   if (!isFinite(d) || d <= 0 || (!sv && !ev)) { bar.style.width = '0'; return; }
@@ -943,8 +1118,8 @@ function updateRange() {
   bar.style.left = (a / d * 100) + '%'; bar.style.width = ((b - a) / d * 100) + '%';
 }
 $('#xs').oninput = $('#xe').oninput = updateRange;
-$('#xs_set').onclick = () => { $('#xs').value = fmt(audio.currentTime); updateRange(); };
-$('#xe_set').onclick = () => { $('#xe').value = fmt(audio.currentTime); updateRange(); };
+$('#xs_set').onclick = () => { $('#xs').value = fmtMs(audio.currentTime); updateRange(); };
+$('#xe_set').onclick = () => { $('#xe').value = fmtMs(audio.currentTime); updateRange(); };
 $('#x_clr').onclick = () => { $('#xs').value = ''; $('#xe').value = ''; updateRange(); };
 $('#fade').onchange = () => { S.fade = $('#fade').checked; keep(); };
 let wake = null, hid = false;
@@ -1024,6 +1199,7 @@ function bands(n) {            // n log-spaced frequency bands (35 Hz .. 14 kHz)
 
 const FONT = () => (S.font ? `"${S.font}", ` : '') + 'system-ui,sans-serif';
 const fontsDone = new Set();
+const SINGLE_WEIGHT_FONTS = new Set(['Bebas Neue', 'Anton', 'Archivo Black', 'Righteous', 'Bangers', 'Audiowide', 'Pacifico', 'Permanent Marker']);
 async function useFont(name) {   // Google fonts load when first chosen; "MyFont" is the file you uploaded
   if (!name || fontsDone.has(name)) return;
   try {
@@ -1032,10 +1208,15 @@ async function useFont(name) {   // Google fonts load when first chosen; "MyFont
       if (b) { const ff = new FontFace('MyFont', await b.arrayBuffer()); await ff.load(); document.fonts.add(ff); fontsDone.add(name); }
       return;
     }
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + name.replace(/ /g, '+') + ':wght@500;600;800&display=swap';
-    l.onload = () => { fontsDone.add(name); document.fonts.load(`800 20px "${name}"`).catch(() => {}); };
-    l.onerror = () => l.remove();
-    document.head.append(l);
+    const enc = name.replace(/ /g, '+'), single = SINGLE_WEIGHT_FONTS.has(name);
+    const loadCss = (withWght, canRetry) => {
+      const l = document.createElement('link'); l.rel = 'stylesheet';
+      l.href = 'https://fonts.googleapis.com/css2?family=' + enc + (withWght ? ':wght@400;500;700' : '') + '&display=swap';
+      l.onload = () => { fontsDone.add(name); document.fonts.load(`${withWght ? 700 : 400} 20px "${name}"`).catch(() => {}); };
+      l.onerror = () => { l.remove(); if (canRetry) loadCss(false, false); };
+      document.head.append(l);
+    };
+    loadCss(!single, !single);
   } catch {}
 }
 const layOf = () => (S.lay && S.lay[S.ratio || '16:9']) || {};
@@ -1076,11 +1257,17 @@ function layout(w, h) {          // where everything sits; applies size sliders 
     const dlx = (lay.info.dx || 0) * w, dly = (lay.info.dy || 0) * h;
     L.lx += dlx; L.tx += dlx; L.ly += dly; L.iy += dly;
   }
+  L.wms = lay.wm?.s || 1; L.wmf = 3.4 * L.u * L.wms;
+  let wmw = Math.max(80, L.wmf * 4);
+  if (S.wm) { g.save(); g.font = `600 ${L.wmf}px ${FONT()}`; wmw = Math.min(w * .5, Math.max(40, g.measureText(S.wm).width)); g.restore(); }
+  L.wmx = w - 3 * L.u + (lay.wm?.dx || 0) * w; L.wmy = 3 * L.u + (lay.wm?.dy || 0) * h;
+  L.wmw = wmw; L.wmh = L.wmf * 1.25;
   L.boxes = {
     disc: { x: L.dx - L.R, y: L.dy - L.R, w: L.R * 2, h: L.R * 2 },
     bars: { x: L.bx, y: L.by - L.bh, w: L.bw, h: L.bh },
     lyrics: { x: L.lcx - L.lmax / 2, y: L.sy0, w: L.lmax, h: Math.max(24, L.sy1 - L.sy0) },
-    info: { x: L.lx, y: L.ly, w: Math.min(w - L.lx * 2, w * .6), h: (L.iy - L.ly) + L.isz }
+    info: { x: L.lx, y: L.ly, w: Math.min(w - L.lx * 2, w * .6), h: (L.iy - L.ly) + L.isz },
+    wm: { x: L.wmx - L.wmw, y: L.wmy, w: L.wmw, h: L.wmh }
   };
   return L;
 }
@@ -1408,7 +1595,7 @@ function frame(now) {
   let fa = 1;                                                        // export section: stop at the end, progress, fade
   if (rec) {
     const tt = audio.currentTime;
-    if (tt >= xe - .03 && tt > xs + .5) stopRec();
+    if (tt >= xe - .005 && tt > xs + .5) stopRec();
     if (S.fade) { const F = Math.min(1, (xe - xs) / 4); fa = Math.max(0, Math.min(1, (tt - xs) / F, (xe - tt) / F)); }
     if (now - lastUI > 250) { lastUI = now; const p = Math.max(0, Math.min(1, (tt - xs) / (xe - xs))); expUI(`Stop & save · ${Math.round(p * 100)}%`, true); $('#st').textContent = `Recording ${fmt(Math.max(0, tt - xs))} / ${fmt(xe - xs)}. Keep this tab open and the screen on.`; }
   }
@@ -1416,7 +1603,10 @@ function frame(now) {
 
   let bg = true;
   const vidSrc = S.vidBg !== false ? (bgVid || (t?.video && !t?.bg ? audio : null)) : null;
-  if (vidSrc && vidSrc.readyState >= 2 && vidSrc.videoWidth) paintBg(g, vidSrc, vidSrc.videoWidth, vidSrc.videoHeight, w, h, blurOf(t) / 100 * w / 16, t?.bgRes || 720);   // video background (imported video or custom looping video)
+  if (vidSrc && vidSrc.readyState >= 2 && vidSrc.videoWidth) {
+    if (!pal || now - lastPalT > 600) { lastPalT = now; try { const p = paletteOf(vidSrc); if (p) pal = p; } catch {} }
+    paintBg(g, vidSrc, vidSrc.videoWidth, vidSrc.videoHeight, w, h, blurOf(t) / 100 * w / 16, t?.bgRes || 720);   // video background (imported video or custom looping video)
+  }
   else if (bgCache) g.drawImage(bgCache, 0, 0);
   else { bg = false; g.fillStyle = th.bg; g.fillRect(0, 0, w, h); }
   if (bg) { const dm = dimOf(t) / 100; if (dm > 0) { g.fillStyle = `rgba(0,0,0,${dm})`; g.fillRect(0, 0, w, h); } }                       // dim overlay (adjustable per song)
@@ -1426,7 +1616,7 @@ function frame(now) {
   if (S.disc !== false) drawDisc(g, L, th);
   if (S.info !== false && t) drawInfo(g, L, th, t);
   drawLyrics(g, L, th, now, light);
-  if (S.wm) { g.save(); g.globalAlpha = .45; g.fillStyle = '#fff'; g.textAlign = 'right'; g.textBaseline = 'top'; g.font = `600 ${3.4 * L.u}px ${FONT()}`; g.fillText(S.wm, w - 3 * L.u, 3 * L.u, w * .5); g.restore(); }
+  if (S.wm) { g.save(); g.globalAlpha = .45; g.fillStyle = '#fff'; g.textAlign = 'right'; g.textBaseline = 'top'; g.font = `600 ${L.wmf}px ${FONT()}`; g.fillText(S.wm, L.wmx, L.wmy, w * .5); g.restore(); }
   if (!t) {
     g.fillStyle = '#999'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${3.2 * L.u}px ${FONT()}`;
     g.fillText('Import or pick a track to start', L.bx + L.bw / 2, L.by - L.bh / 2); g.textAlign = 'left';
@@ -1910,7 +2100,7 @@ ly.onclose = async () => {
 
 // ---------- Interactive Mouse Layer Editor & Presets ----------
 let editLay = false, activeLay = null, layDrag = null, laySnap = { x: false, y: false };
-const layVisible = k => k === 'bars' || (k === 'disc' && S.disc !== false) || (k === 'info' && S.info !== false) || (k === 'lyrics' && S.lyr !== false);
+const layVisible = k => k === 'bars' || (k === 'disc' && S.disc !== false) || (k === 'info' && S.info !== false) || (k === 'lyrics' && S.lyr !== false) || (k === 'wm' && !!S.wm);
 function cvPt(e) {
   const rc = cv.getBoundingClientRect(), cw = cv.width, ch = cv.height;
   const s = Math.min(rc.width / cw, rc.height / ch), ox = (rc.width - cw * s) / 2, oy = (rc.height - ch * s) / 2;
@@ -1920,16 +2110,16 @@ function drawLayoutOverlay(g, L) {
   g.save();
   if (laySnap.x) { g.strokeStyle = 'rgba(255,230,0,.6)'; g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(L.w / 2, 0); g.lineTo(L.w / 2, L.h); g.stroke(); }
   if (laySnap.y) { g.strokeStyle = 'rgba(255,230,0,.6)'; g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(0, L.h / 2); g.lineTo(L.w, L.h / 2); g.stroke(); }
-  for (const k of ['bars', 'disc', 'info', 'lyrics']) {
+  for (const k of ['bars', 'disc', 'info', 'lyrics', 'wm']) {
     if (!layVisible(k)) continue;
     const b = L.boxes[k], on = activeLay === k;
     g.setLineDash([6, 4]); g.strokeStyle = on ? '#ffe600' : 'rgba(255,255,255,.5)'; g.lineWidth = on ? 2.5 : 1.5;
     g.strokeRect(b.x, b.y, b.w, b.h);
     g.setLineDash([]);
     g.fillStyle = on ? '#ffe600' : 'rgba(0,0,0,.7)';
-    g.fillRect(b.x, Math.max(0, b.y - 20), 62, 18);
+    g.fillRect(b.x, Math.max(0, b.y - 20), k === 'wm' ? 88 : 62, 18);
     g.fillStyle = on ? '#000' : '#fff'; g.font = '700 12px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText(k.toUpperCase(), b.x + 6, Math.max(9, b.y - 11));
+    g.fillText(k === 'wm' ? 'WATERMARK' : k.toUpperCase(), b.x + 6, Math.max(9, b.y - 11));
     g.fillStyle = on ? '#ffe600' : '#fff';
     g.fillRect(b.x + b.w - 12, b.y + b.h - 12, 12, 12);
   }
@@ -1941,7 +2131,7 @@ $('#elay').onclick = () => {
   $('#elrst').hidden = !editLay;
   cv.style.cursor = editLay ? 'grab' : '';
   if (!editLay) { activeLay = null; layDrag = null; laySnap = { x: false, y: false }; }
-  else say('Layout editor on: drag Disc, Bars, Lyrics, or Info to move; drag bottom-right corner or scroll to resize.');
+  else say('Layout editor on: drag Disc, Bars, Lyrics, Info, or Watermark to move; drag bottom-right corner or scroll to resize.');
 };
 $('#elrst').onclick = () => {
   const r = S.ratio || '16:9';
@@ -1951,7 +2141,7 @@ $('#elrst').onclick = () => {
 cv.addEventListener('pointerdown', e => {
   if (!editLay || rec) return;
   const pt = cvPt(e), L = layout(cv.width, cv.height);
-  for (const k of ['lyrics', 'info', 'disc', 'bars']) {
+  for (const k of ['wm', 'lyrics', 'info', 'disc', 'bars']) {
     if (!layVisible(k)) continue;
     const b = L.boxes[k];
     if (pt.x >= b.x - 8 && pt.x <= b.x + b.w + 12 && pt.y >= b.y - 20 && pt.y <= b.y + b.h + 12) {
@@ -1988,7 +2178,7 @@ cv.addEventListener('pointercancel', endLayDrag);
 cv.addEventListener('wheel', e => {
   if (!editLay || rec) return;
   const pt = cvPt(e), L = layout(cv.width, cv.height);
-  for (const k of ['lyrics', 'info', 'disc', 'bars']) {
+  for (const k of ['wm', 'lyrics', 'info', 'disc', 'bars']) {
     if (!layVisible(k)) continue;
     const b = L.boxes[k];
     if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
@@ -2090,7 +2280,7 @@ if (navigator.mediaSession) try {
   try { const m = await dbGet('meta'); lib = m?.tracks || []; lists = m?.lists || []; }
   catch (e) { alert('This browser is blocking local storage, so songs cannot be saved here (' + e.message + '). Try a normal (not private) window.'); }
   navigator.storage?.persist?.();                                    // ask the browser not to clear your library when space runs low
-  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$|^\[?::1\]?$/.test(location.hostname)) fetch('/api/ffmpeg').then(r => r.ok ? r.json() : null).then(j => { HAS_FFMPEG = !!j?.ffmpeg; }).catch(() => {});   // only the local server answers this
+  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$|^\[?::1\]?$/.test(location.hostname)) fetch('/api/ffmpeg').then(r => r.ok ? r.json() : null).then(j => { HAS_FFMPEG = !!j?.ffmpeg; HAS_YTDLP = !!j?.ytdlp; }).catch(() => {});   // only the local server answers this
   await refresh();
   const li = S.last ? lib.findIndex(t => t.id === S.last.id) : -1;
   if (li >= 0) play(li, { auto: false, at: S.last.t });              // bring back the last song, paused, at the same spot
